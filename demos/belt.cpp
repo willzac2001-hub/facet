@@ -128,4 +128,4 @@ public:
         char b[96]; snprintf(b, sizeof b, "%d asteroids", count); en.hud(b, {1, 1, 1, 1});
     }
 };
-FACET_DEMO(Belt, "belt", "Asteroid Belt", 3)
+FACET_DEMO(Belt, "belt", "Asteroid Belt", 4)

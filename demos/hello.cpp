@@ -44,4 +44,4 @@ public:
         e.renderer.draw(shape, Instance::make({0, 1.6f, 0}, 1, e.time * 0.5f));
     }
 };
-FACET_DEMO(Hello, "hello", "Hello Facet", 5)
+FACET_DEMO(Hello, "hello", "Hello Facet", 8)

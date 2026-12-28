@@ -218,4 +218,4 @@ public:
         en.hud(b, {1, 1, 1, 1});
     }
 };
-FACET_DEMO(Coast, "coast", "Sunset Coast", 1)
+FACET_DEMO(Coast, "coast", "Sunset Coast", 2)

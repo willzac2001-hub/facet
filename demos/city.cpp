@@ -165,4 +165,4 @@ public:
         en.hud(b, {1, 1, 1, 1});
     }
 };
-FACET_DEMO(City, "city", "Neon Rain", 2)
+FACET_DEMO(City, "city", "Neon Rain", 3)

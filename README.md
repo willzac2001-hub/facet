@@ -21,8 +21,27 @@ In the demos:
 | F5 | reload shaders while running |
 | F12 | save a screenshot |
 
-Demos: **editor** (the blueprint editor), **coast** (diggable islands), **city** (neon rain, 860 lights), **belt** (40,000 asteroids),
+Demos: **wastes** (Dust and Blades, a game, see below), **swarm** (60,000 cubes that rebuild themselves),
+**cavern** (a flight through a crystal cave), **editor** (the blueprint editor), **coast** (diggable islands), **city** (neon rain, 860 lights), **belt** (40,000 asteroids),
 **lab** (compare polygon methods), **hello** (the starter to copy).
+
+## Dust and Blades
+
+An early version of a laser sword game set in an open desert. The fighting is classic third person sword and
+powers; the rest is a wasteland that doesn't treat you as special.
+
+- **Swords:** hold left mouse to chain swings; the way you move picks the swing. You block by yourself when you
+  face an attacker and aren't swinging. X changes stance: Fast, Medium, or Strong, which breaks guards. Right
+  mouse throws the sword. If blades lock, click fast.
+- **Moving:** Space jumps, hold it to leap. Shift or Ctrl rolls through attacks.
+- **Powers:** E push, Q pull (takes guns away), R speed, C lightning, V heal.
+- **Wounds:** each body part is hurt separately. A bad leg makes you limp, a bad arm weakens your swing, and limbs
+  can be lost. Hold H to bandage. The healer in Last Well fixes people and the smith fits metal limbs.
+- **Losing:** you usually get knocked out and robbed rather than killed. You wake up tougher.
+- **Skills** go up by using them (K shows them). **Hire** people at the barkeep, press 1-6 to become any of them.
+- It saves by itself, in `dust-and-blades.save`.
+
+Tip: one beginner against a whole bandit camp loses. Hire somebody first.
 
 ## Blueprints
 
@@ -134,6 +153,8 @@ sampler skip empty space. If you add noise and see holes, raise it to 2 or so; 0
 | `src/blueprint.*` | graphs: saving, running, C++ export |
 | `src/world.*` | spawned things, simple physics, events; used by graphs and exported C++ |
 | `demos/editor.cpp` | the editor's user interface |
+| `src/audio.*` | sound synthesis and mixing |
+| `demos/wastes*` | the game: rules in the .h files, everything you see in the .cpp |
 | `src/engine.*` | window, camera, demo interface |
 | `src/sdf.h`, `src/vecmath.h`, `src/jobs.h` | shapes, vectors and noise, thread pool |
 | `shaders/` | everything visual, editable live with F5 |
@@ -149,7 +170,7 @@ sampler skip empty space. If you add noise and see holes, raise it to 2 or so; 0
 
 ## Not included yet
 
-Sound, stacking or rotating physics (things fall, bounce and touch, but don't pile up), character animation,
+Sound nodes in blueprints, sound outside Windows, stacking or rotating physics (things fall, bounce and touch, but don't pile up), skinned character animation,
 and loading models or textures. In blueprints: breakpoints, and grouping nodes into your own functions
 (On Message with Send Message covers the simple cases).
 

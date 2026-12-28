@@ -1,5 +1,6 @@
 // Facet - the application layer: window, input, camera, and the Demo interface you write against.
 #pragma once
+#include "audio.h"
 #include "jobs.h"
 #include "renderer.h"
 #include "sdf.h"
@@ -28,6 +29,8 @@ public:
     virtual bool tour(Engine&, float, Camera&) { return false; } // optional automatic camera; return true if set
     virtual bool ready() { return true; }                  // false while loading in the background
     virtual bool ownsInput() { return false; }             // true: no fly camera or tour, the demo uses the keys itself
+    virtual bool showPanel() { return true; }              // false: no statistics panel (games draw their own)
+    virtual bool usesEscape() { return false; }            // true: Escape goes to the demo instead of quitting
     virtual bool ownsScreen() { return false; }            // true: no panel or hotkeys either (the editor)
     virtual std::string help() { return ""; }
 };
@@ -47,6 +50,7 @@ public:
     Environment env;
     float time = 0, dt = 0, moveSpeed = 12;
     bool showHud = true, touring = true;
+    bool captureMouse = false;              // hide the cursor and read input.dx, dy (for games)
     float contentScale = 1;                 // the monitor's text scaling, e.g. 1.5
     std::string root = ".";                 // folder holding shaders/, projects/ and demos/
     float shotTime = -1;                    // seconds to show when saving a still, else -1

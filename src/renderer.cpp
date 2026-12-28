@@ -98,6 +98,7 @@ bool Renderer::reloadShaders() { // a broken edit keeps the last working version
     b("up", "bloom.glsl", "#define PASS 1\n", true);
     b("tone", "post.glsl", "#define PASS 0\n", true);
     b("fxaa", "post.glsl", "#define PASS 1\n", true);
+    b("glow", "glow.glsl", "", false);
     b("text", "text.glsl", "", false);
     skyKey_.clear();
     return ok;
@@ -139,6 +140,10 @@ bool Renderer::init(const std::string& dir) {
     glGenVertexArrays(1, &textVao_); glGenBuffers(1, &textVbo_);
     glBindVertexArray(textVao_); glBindBuffer(GL_ARRAY_BUFFER, textVbo_);
     for (int i = 0; i < 3; i++) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, 4, GL_FLOAT, 0, 48, (void*)(size_t(i) * 16)); }
+    glGenVertexArrays(1, &glowVao_); glGenBuffers(1, &glowVbo_);
+    glBindVertexArray(glowVao_); glBindBuffer(GL_ARRAY_BUFFER, glowVbo_);
+    const int gs[3] = {3, 2, 3}, go[3] = {0, 12, 20};
+    for (int i = 0; i < 3; i++) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, gs[i], GL_FLOAT, 0, 32, (void*)size_t(go[i])); }
     // light volumes
     sphere_ = createMesh(makeIcosphere(2, 1, {}));
     glGenVertexArrays(1, &lightVao_); glGenBuffers(1, &lightVbo_);
@@ -248,6 +253,19 @@ MeshRef Renderer::createMesh(const std::vector<const MeshData*>& lods) {
 // ===== queueing ==============================================================
 void Renderer::draw(const MeshRef& m, const Instance* inst, size_t n, bool sh) { if (m && n) items_.push_back({m.get(), inst, 0, n, sh}); }
 void Renderer::draw(const MeshRef& m, const Instance& i, bool sh) { if (m) { items_.push_back({m.get(), nullptr, singles_.size(), 1, sh}); singles_.push_back(i); } }
+void Renderer::glowQuad(const vec3 (&p)[4], const vec3 (&c)[4], const vec2 (&uv)[4]) {
+    for (int i : {0, 1, 2, 0, 2, 3}) glow_.insert(glow_.end(), {p[i].x, p[i].y, p[i].z, uv[i].x, uv[i].y, c[i].x, c[i].y, c[i].z});
+}
+void Renderer::glowLine(vec3 a, vec3 b, float w, vec3 c, vec3 eye) { // a strip that always faces the camera, with round ends
+    vec3 d = normalize(b - a), sa = normalize(cross(d, eye - a)) * w, sb = normalize(cross(d, eye - b)) * w, e = d * w;
+    glowQuad({a - sa, a + sa, b + sb, b - sb}, {c, c, c, c}, {{-1, 0}, {1, 0}, {1, 0}, {-1, 0}});
+    glowQuad({a - e - sa, a - e + sa, a + sa, a - sa}, {c, c, c, c}, {{-1, -1}, {1, -1}, {1, 0}, {-1, 0}});
+    glowQuad({b - sb, b + sb, b + e + sb, b + e - sb}, {c, c, c, c}, {{-1, 0}, {1, 0}, {1, 1}, {-1, 1}});
+}
+void Renderer::glowSprite(vec3 p, float s, vec3 c, vec3 eye) {
+    vec3 f = normalize(eye - p), x = normalize(cross(std::fabs(f.y) > 0.99f ? vec3(1, 0, 0) : vec3(0, 1, 0), f)) * s, y = cross(f, x);
+    glowQuad({p - x - y, p + x - y, p + x + y, p - x + y}, {c, c, c, c}, {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}});
+}
 void Renderer::quad2D(const float (&p)[4][2], const float (&uv)[4][2], vec4 c, vec4 b) {
     for (int i : {0, 1, 2, 0, 2, 3}) text_.insert(text_.end(), {p[i][0], p[i][1], uv[i][0], uv[i][1], c.x, c.y, c.z, c.w, b.x, b.y, b.z, b.w});
 }
@@ -541,6 +559,15 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     pass(hdr_[1]); use("composite"); bind(7, "tRefl", refl_.tex[0]);
     bind(0, "tHDR", hdr_[0].tex[0]); bind(1, "tDepth", depthTex_); bind(2, "tA", gbuf_.tex[0]); bind(3, "tB", gbuf_.tex[1]); bind(4, "tSky", skyTex_); bind(5, "tShadow", shadowTex_, GL_TEXTURE_2D_ARRAY); bind(6, "tFog", fog_.tex[0]);
     fullscreen();
+    if (!glow_.empty()) {
+        mark("glow");
+        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
+        use("glow"); bind(0, "tDepth", depthTex_);
+        glBindVertexArray(glowVao_); glBindBuffer(GL_ARRAY_BUFFER, glowVbo_);
+        glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(glow_.size() * 4), glow_.data(), GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, int(glow_.size() / 8));
+        glDisable(GL_BLEND);
+    }
     mark("bloom");
     unsigned src = hdr_[1].tex[0];
     for (size_t i = 0; i < bloom_.size(); i++) { pass(bloom_[i]); use("down"); bind(0, "tIn", src); glUniform1f(cur_->at("uFirst"), i == 0); fullscreen(); src = bloom_[i].tex[0]; }
@@ -572,7 +599,7 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     }
     mark("end");
     glDepthMask(GL_TRUE);
-    items_.clear(); singles_.clear(); lights_.clear(); text_.clear(); clips_.clear();
+    items_.clear(); singles_.clear(); lights_.clear(); text_.clear(); clips_.clear(); glow_.clear();
 }
 
 // ===== PNG (stored, not compressed: tiny code, no library) ===================

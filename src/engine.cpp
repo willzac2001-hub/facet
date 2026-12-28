@@ -33,7 +33,7 @@ static std::string human(size_t n) {
 void Engine::load(int i) {
     int n = int(demoList().size());
     index_ = (i % n + n) % n;
-    demo_.reset();
+    demo_.reset(); captureMouse = false; Audio::get().stopAll();
     renderer.setViewport(0, 0, 0, 0); renderer.uiScale = 1;
     env = {}; camera = {}; time = 0; touring = true; moveSpeed = 12; renderer.wireframe = false;
     demo_.reset(demoList()[index_].create());
@@ -177,11 +177,11 @@ int Engine::run(int argc, char** argv) {
         input.dx = float(cx - px); input.dy = float(cy - py); px = cx; py = cy; input.mx = float(cx) * sx; input.my = float(cy) * sx;
 
         bool ui = demo_->ownsScreen(), own = ui || demo_->ownsInput();
-        if (quit_ || (input.pressed(GLFW_KEY_ESCAPE) && !ui)) break;
+        if (quit_ || (input.pressed(GLFW_KEY_ESCAPE) && !ui && !demo_->usesEscape())) break;
         if (switch_ || (input.pressed(GLFW_KEY_TAB) && !ui)) { switch_ = false; load(index_ + (input.key(GLFW_KEY_LEFT_SHIFT) ? -1 : 1)); continue; }
         if (input.pressed(GLFW_KEY_F1) && !ui) showHud = !showHud;
         if (input.pressed(GLFW_KEY_F2)) { quality_ = (quality_ + 1) % 4; renderer.setQuality(Quality::preset(quality_)); }
-        if (input.pressed(GLFW_KEY_F5)) renderer.reloadShaders();
+        if (input.pressed(GLFW_KEY_F5) && !ui) renderer.reloadShaders();
         if (input.pressed(GLFW_KEY_C) && !own) touring = !touring;
 
         // fly camera
@@ -196,12 +196,15 @@ int Engine::run(int argc, char** argv) {
         if (input.key(GLFW_KEY_E)) mv.y += 1;
         if (input.key(GLFW_KEY_Q)) mv.y -= 1;
         if (dot(mv, mv) > 0) { touring = false; camera.pos += normalize(mv) * (moveSpeed * dt * (input.key(GLFW_KEY_LEFT_SHIFT) ? 4.f : 1.f)); }
-        } else touring = false;
+        } else {
+            touring = false;
+            glfwSetInputMode(win_, GLFW_CURSOR, captureMouse ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+        }
         if (touring) demo_->tour(*this, time, camera);
 
         lines_.clear();
         demo_->update(*this, dt);
-        if (showHud && !ui) drawHud(fps);
+        if (showHud && !ui && demo_->showPanel()) drawHud(fps);
         renderer.render(camera, env, time);
         frameNo++;
         if (!shot.empty() && settle > 0 && ++settle > 7) {

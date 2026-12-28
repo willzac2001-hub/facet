@@ -26,6 +26,7 @@ jobs:
           F=build/Release/facet.exe
           $F --version
           $F --bench 64
+          $F --help | grep wastes
           for p in projects/*.facet; do $F --sim "$p" 900; done
       - name: Package
         run: python tools/package.py build/Release/facet.exe dist

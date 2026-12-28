@@ -90,6 +90,11 @@ public:
     void draw(const MeshRef& m, const Instance& inst = {}, bool shadows = true);
     void light(const PointLight& l) { lights_.push_back(l); }
 
+    // Glowing, see-through light added on top of the 3D scene. Colours can go well above 1.
+    void glowQuad(const vec3 (&p)[4], const vec3 (&c)[4], const vec2 (&uv)[4]); // brightest at uv 0,0; fades to nothing at +-1
+    void glowLine(vec3 a, vec3 b, float width, vec3 color, vec3 eye);
+    void glowSprite(vec3 p, float size, vec3 color, vec3 eye);
+
     // 2D overlay, in window pixels times uiScale, drawn over the 3D view in the order called.
     float uiScale = 1;
     void rect(float x, float y, float w, float h, vec4 color, float round = 0, float soft = 1);
@@ -141,14 +146,14 @@ private:
     std::vector<Clip> clips_;
     int vx_ = 0, vy_ = 0, vw_ = 0, vh_ = 0, wantV_[4] = {};
     int winW_ = 0, winH_ = 0, w_ = 0, h_ = 0, frame_ = 0;
-    unsigned emptyVao_ = 0, frameUbo_ = 0, instVbo_ = 0, depthTex_ = 0, shadowTex_ = 0, shadowFbo_ = 0, lightVao_ = 0, lightVbo_ = 0, atmoTex_ = 0, skyTex_ = 0, skyFbo_ = 0, fontTex_ = 0, textVao_ = 0, textVbo_ = 0;
+    unsigned emptyVao_ = 0, frameUbo_ = 0, instVbo_ = 0, depthTex_ = 0, shadowTex_ = 0, shadowFbo_ = 0, lightVao_ = 0, lightVbo_ = 0, atmoTex_ = 0, skyTex_ = 0, skyFbo_ = 0, fontTex_ = 0, textVao_ = 0, textVbo_ = 0, glowVao_ = 0, glowVbo_ = 0;
     Target gbuf_, ao_[2], hdr_[2], fog_, refl_, ldr_;
     std::vector<Target> bloom_;
     MeshRef sphere_;
     std::vector<Item> items_;
     std::vector<Instance> singles_, stream_;
     std::vector<PointLight> lights_;
-    std::vector<float> text_;
+    std::vector<float> text_, glow_;
     std::string skyKey_;
     vec4 sh_[9];
     mat4 shadowVP_[4];

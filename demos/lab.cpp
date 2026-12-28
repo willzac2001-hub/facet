@@ -176,4 +176,4 @@ public:
         }
     }
 };
-FACET_DEMO(Lab, "lab", "Geometry Lab", 4)
+FACET_DEMO(Lab, "lab", "Geometry Lab", 7)
