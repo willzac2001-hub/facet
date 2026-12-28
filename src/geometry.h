@@ -1,6 +1,6 @@
 // Facet - CPU geometry: vertex format, fields, and the interchangeable polygon generators.
 #pragma once
-#include "math.h"
+#include "vecmath.h"
 #include <functional>
 #include <string>
 #include <vector>

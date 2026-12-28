@@ -135,7 +135,7 @@ sampler skip empty space. If you add noise and see holes, raise it to 2 or so; 0
 | `src/world.*` | spawned things, simple physics, events; used by graphs and exported C++ |
 | `demos/editor.cpp` | the editor's user interface |
 | `src/engine.*` | window, camera, demo interface |
-| `src/sdf.h`, `src/math.h`, `src/jobs.h` | shapes, vectors and noise, thread pool |
+| `src/sdf.h`, `src/vecmath.h`, `src/jobs.h` | shapes, vectors and noise, thread pool |
 | `shaders/` | everything visual, editable live with F5 |
 
 ## Where the speed comes from

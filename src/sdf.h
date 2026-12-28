@@ -1,7 +1,7 @@
 // Facet - signed distance functions. Negative inside, positive outside.
 // Combine these in a lambda to describe a shape, then hand it to any mesher.
 #pragma once
-#include "math.h"
+#include "vecmath.h"
 namespace facet::sdf {
 inline float sphere(vec3 p, float r) { return length(p) - r; }
 inline float box(vec3 p, vec3 half, float round = 0) {
