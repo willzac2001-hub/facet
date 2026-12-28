@@ -1,0 +1,250 @@
+facet 1
+name Crystal Catcher
+object Ship
+node 1 40 60 Capsule
+ set From = 0 0 -0.9
+ set To = 0 0 0.6
+ set Radius = 0.28
+node 2 40 260 Box
+ set Size = 1.5 0.08 0.7
+ set Rounding = 0.03
+node 3 370 260 Move
+ set By = 0 -0.05 0.35
+node 4 720 120 Join
+ set Blend = 0.12
+node 5 1040 120 Paint
+ set Color = 0.75 0.78 0.82
+ set Roughness = 0.3
+ set Metal = 0.5
+node 6 40 460 Capsule
+ set From = 0.55 0 0.3
+ set To = 0.55 0 0.85
+ set Radius = 0.14
+node 7 370 480 Mirror
+node 8 720 420 Paint
+ set Color = 0.15 0.6 1
+ set Glow = 0.26
+node 9 1390 200 Join
+node 10 1720 200 Shape Output
+ set Detail = 80
+link 1:Shape > 4:A
+link 2:Shape > 3:Shape
+link 3:Shape > 4:B
+link 4:Shape > 5:Shape
+link 6:Shape > 7:Shape
+link 7:Shape > 8:Shape
+link 5:Shape > 9:A
+link 8:Shape > 9:B
+link 9:Shape > 10:Shape
+object Crystal
+node 1 40 60 Prism
+ set Radius = 0.32
+ set Height = 1.3
+node 2 40 270 Cone
+ set Radius = 0.62
+ set Height = 1.5
+node 3 370 120 Overlap
+node 4 690 120 Paint
+ set Color = 1 1 1
+ set Roughness = 0.15
+ set Glow = 0.17
+node 5 1040 120 Shape Output
+ set Simplify = 0.06
+link 1:Shape > 3:A
+link 2:Shape > 3:B
+link 3:Shape > 4:Shape
+link 4:Shape > 5:Shape
+object Rock
+node 1 40 60 Sphere
+ set Radius = 0.7
+node 2 360 60 Bumps
+ set Size = 0.7
+ set Height = 0.45
+node 3 690 60 Paint
+ set Color = 0.3 0.24 0.2
+ set Roughness = 0.9
+ set Texture = 1
+node 4 1040 60 Shape Output
+ set Method = 2
+ set Detail = 48
+link 1:Shape > 2:Shape
+link 2:Shape > 3:Shape
+link 3:Shape > 4:Shape
+logic
+node 50 20 -30 Comment
+ set Text = Set the scene and make the player
+ set Color = 0.2 0.5 0.35
+ size 2590 330
+node 1 50 20 On Start
+node 2 320 20 Set Sky
+ set Kind = 1
+node 3 650 20 Set Sun
+ set Height = 35
+ set Direction = 150
+node 4 980 20 Set Ground
+ set Color = 0.05 0.06 0.1
+ set Roughness = 0.22
+node 5 1330 20 Set Camera
+ set Position = 0 5.5 8.5
+ set Look At = 0 1 -4
+node 6 1750 20 Spawn
+ set Object = Ship
+ set Position = 0 0.8 2
+node 7 2170 20 Set Thing
+ set Name = player
+node 51 20 330 Comment
+ set Text = Fly with WASD, and lean into the turns
+ set Color = 0.25 0.4 0.75
+ size 2590 400
+node 10 50 380 Every Frame
+node 11 50 560 Move Input
+node 12 340 520 Multiply
+ set B = 9
+node 13 630 500 Scale Vector
+node 14 1450 380 Move By
+node 15 940 480 Get Thing
+ set Name = player
+node 16 1840 380 Set Rotation
+node 17 940 600 Split Vector
+node 18 1290 580 Multiply
+ set B = -28
+node 19 1580 560 Make Vector
+node 52 20 770 Comment
+ set Text = Drop crystals, and now and then a rock
+ set Color = 0.6 0.4 0.15
+ size 2590 470
+node 20 50 830 On Timer
+ set Seconds = 0.55
+node 21 50 980 Random
+ set Min = -5
+ set Max = 5
+node 22 380 960 Make Vector
+ set Y = 1
+ set Z = -34
+node 23 730 830 Spawn
+ set Object = Crystal
+node 24 50 1100 Random
+ set Max = 1
+node 25 380 1120 Mix Color
+ set A = 0.1 0.8 1
+ set B = 1 0.2 0.8
+node 26 1170 830 Set Velocity
+ set Per Second = 0 0 14
+node 27 1520 830 Set Spin
+ set Degrees Per Second = 40 160 0
+node 28 1890 830 Attach Light
+ set Color = 0.35 0.6 1
+ set Brightness = 6
+ set Reach = 7
+node 30 1170 1060 On Timer
+ set Seconds = 0.9
+node 31 1520 1060 Spawn
+ set Object = Rock
+node 32 1950 1060 Set Velocity
+ set Per Second = 0 0 11
+node 33 2290 1060 Set Spin
+ set Degrees Per Second = 90 60 30
+node 53 20 1280 Comment
+ set Text = Scoring
+ set Color = 0.55 0.25 0.6
+ size 2590 420
+node 40 50 1330 On Touch
+ set Object = Ship
+ set Other = Crystal
+node 41 430 1330 Destroy
+node 42 730 1330 Add To Number
+node 43 50 1520 On Touch
+ set Object = Ship
+ set Other = Rock
+node 44 430 1520 Destroy
+node 45 730 1520 Add To Number
+ set Amount = -3
+node 46 1130 1420 Set Label
+node 47 1130 1330 Get Number
+node 48 1550 1420 Print
+ set Text = Ouch
+node 54 20 1740 Comment
+ set Text = Tidy up anything that flew past
+ set Color = 0.4 0.4 0.4
+ size 2590 420
+node 60 50 1800 Every Frame
+node 61 360 1800 Sequence
+node 62 630 1790 For Each
+ set Object = Crystal
+node 63 630 1990 For Each
+ set Object = Rock
+node 64 1020 1880 Get Position
+node 65 1330 1880 Split Vector
+node 66 1600 1880 Compare
+ set B = 12
+node 67 2090 1790 Branch
+node 68 2370 1790 Destroy
+node 70 1020 2030 Get Position
+node 71 1330 2030 Split Vector
+node 72 1600 2030 Compare
+ set B = 12
+node 73 2090 1980 Branch
+node 74 2370 1980 Destroy
+link 1: > 2:
+link 2: > 3:
+link 3: > 4:
+link 4: > 5:
+link 5: > 6:
+link 6: > 7:
+link 6:Thing > 7:Thing
+link 10: > 14:
+link 10:Delta > 12:A
+link 11: > 13:Vector
+link 12: > 13:By
+link 13: > 14:Amount
+link 15:Thing > 14:Thing
+link 14: > 16:
+link 15:Thing > 16:Thing
+link 11: > 17:Vector
+link 17:X > 18:A
+link 18: > 19:Z
+link 19: > 16:Degrees
+link 20: > 23:
+link 21: > 22:X
+link 22: > 23:Position
+link 24: > 25:Amount
+link 25: > 23:Tint
+link 23: > 26:
+link 23:Thing > 26:Thing
+link 26: > 27:
+link 23:Thing > 27:Thing
+link 27: > 28:
+link 23:Thing > 28:Thing
+link 30: > 31:
+link 22: > 31:Position
+link 31: > 32:
+link 31:Thing > 32:Thing
+link 32: > 33:
+link 31:Thing > 33:Thing
+link 40: > 41:
+link 40:Other > 41:Thing
+link 41: > 42:
+link 42: > 46:
+link 43: > 44:
+link 43:Other > 44:Thing
+link 44: > 45:
+link 45: > 48:
+link 48: > 46:
+link 47: > 46:Number
+link 60: > 61:
+link 61:1st > 62:
+link 61:2nd > 63:
+link 62:Each > 67:
+link 62:Thing > 64:Thing
+link 64: > 65:Vector
+link 65:Z > 66:A
+link 66: > 67:Condition
+link 67:True > 68:
+link 62:Thing > 68:Thing
+link 63:Each > 73:
+link 63:Thing > 70:Thing
+link 70: > 71:Vector
+link 71:Z > 72:A
+link 72: > 73:Condition
+link 73:True > 74:
+link 63:Thing > 74:Thing

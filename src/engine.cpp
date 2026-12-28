@@ -1,0 +1,227 @@
+#include "engine.h"
+#include "bench.h"
+#include "blueprint.h"
+#include "update.h"
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+
+#ifdef _WIN32 // laptops with two GPUs: ask for the fast one
+extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1; __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }
+#endif
+
+namespace facet {
+std::vector<DemoInfo>& demoList() { static std::vector<DemoInfo> l; return l; }
+
+static Input* gInput = nullptr;
+static std::string findShaders(const char* exe) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (fs::path p : {fs::path("shaders"), fs::path(exe).parent_path() / "shaders", fs::path(exe).parent_path() / ".." / "shaders", fs::path(FACET_SOURCE_DIR) / "shaders"})
+        if (fs::exists(p / "common.glsl", ec)) return p.string();
+    return "shaders";
+}
+static std::string human(size_t n) {
+    char b[32];
+    if (n >= 1000000) snprintf(b, sizeof b, "%.2fM", double(n) / 1e6); else if (n >= 1000) snprintf(b, sizeof b, "%.1fk", double(n) / 1e3); else snprintf(b, sizeof b, "%zu", n);
+    return b;
+}
+
+void Engine::load(int i) {
+    int n = int(demoList().size());
+    index_ = (i % n + n) % n;
+    demo_.reset();
+    renderer.setViewport(0, 0, 0, 0); renderer.uiScale = 1;
+    env = {}; camera = {}; time = 0; touring = true; moveSpeed = 12; renderer.wireframe = false;
+    demo_.reset(demoList()[index_].create());
+    demo_->init(*this);
+    glfwSetWindowTitle(win_, (std::string("Facet - ") + demoList()[index_].title).c_str());
+}
+
+static int updateTool(const std::string& shaders, bool back) { // the same thing without the editor
+    auto dir = std::filesystem::path(shaders).parent_path(); Updater u(dir.empty() ? "." : dir.string()); std::string e;
+    if (back) { std::string v = u.previousVersion(); bool ok = u.goBack(e); printf("%s\n", ok ? ("Went back to " + v).c_str() : e.c_str()); return !ok; }
+    if (u.gitCopy()) { printf("This is a git copy. Use: git pull, then rebuild\n"); return 1; }
+    auto wait = [&](Updater::State s) { while (u.status().state == s) std::this_thread::sleep_for(std::chrono::milliseconds(50)); };
+    printf("Facet %s. Checking...\n", facetVersion().c_str()); u.check(); wait(Updater::State::Checking);
+    if (u.status().state == Updater::State::UpToDate) { printf("You have the newest version\n"); return 0; }
+    if (u.status().state == Updater::State::Available) { printf("Downloading %s\n", u.status().version.c_str()); u.download(); wait(Updater::State::Downloading); }
+    if (u.status().state == Updater::State::Ready && u.install(e)) { printf("Updated to %s\n", u.status().version.c_str()); return 0; }
+    printf("%s\n", e.empty() ? u.status().error.c_str() : e.c_str()); return 1;
+}
+
+vec3 Engine::mouseRay() const {
+    float x = 0, y = 0, W = float(renderer.viewW()), H = float(renderer.viewH());
+    if (!input.mouse[1]) { x = (input.mx - float(renderer.viewX())) / W * 2 - 1; y = 1 - (input.my - float(renderer.viewY())) / H * 2; }
+    vec3 f = camera.forward(), r = normalize(cross(f, {0, 1, 0})), u = cross(r, f);
+    float t = std::tan(camera.fov * PI / 360);
+    return normalize(f + r * (x * t * W / H) + u * (y * t));
+}
+
+bool Engine::project(vec3 w, float& x, float& y) const {
+    float W = float(renderer.viewW()), H = float(renderer.viewH());
+    vec4 c = perspective(camera.fov * PI / 180, W / H, camera.zNear, camera.zFar) * (lookAt(camera.pos, camera.pos + camera.forward(), {0, 1, 0}) * vec4(w, 1));
+    if (c.w <= 0) return false;
+    x = (c.x / c.w * 0.5f + 0.5f) * W + float(renderer.viewX()); y = (0.5f - c.y / c.w * 0.5f) * H + float(renderer.viewY());
+    return true;
+}
+
+void Engine::drawHud(float fps) {
+    char b[256];
+    auto& s = renderer.stats;
+    std::vector<std::pair<std::string, vec4>> l;
+    vec4 dim(0.6f, 0.68f, 0.75f, 1);
+    l.push_back({demoList()[index_].title, {1, 0.8f, 0.45f, 1}});
+    snprintf(b, sizeof b, "%.0f fps  %.1f ms   %s", fps, 1000 / fps, Quality::name(quality_)); l.push_back({b, {1, 1, 1, 1}});
+    snprintf(b, sizeof b, "%s triangles + %s shadow, %zu draws, %s of %s objects", human(s.triangles).c_str(), human(s.shadowTriangles).c_str(), s.drawCalls, human(s.instances).c_str(), human(s.instancesTotal).c_str()); l.push_back({b, dim});
+    float sum = 0; std::string g = "GPU ";
+    for (auto& [n, ms] : s.gpuMs) { snprintf(b, sizeof b, "%s %.1f  ", n.c_str(), ms); g += b; sum += ms; if (g.size() > 60 && g.find('\n') == std::string::npos) g += "\n    "; }
+    snprintf(b, sizeof b, "= %.1f ms", sum);
+    size_t from = 0; g += b;
+    for (size_t p; (p = g.find('\n', from)) != std::string::npos; from = p + 1) l.push_back({g.substr(from, p - from), dim});
+    l.push_back({g.substr(from), dim});
+    if (!renderer.error.empty()) l.push_back({"Shader error (see console), keeping the last good version", {1, 0.4f, 0.3f, 1}});
+    l.insert(l.end(), lines_.begin(), lines_.end());
+    size_t w = 0; for (auto& i : l) w = std::max(w, i.first.size());
+    float k = renderer.height() > 1500 ? 2.f : 1.f;
+    renderer.rect(12 * k, 12 * k, float(w) * 9 * k + 24 * k, float(l.size()) * 19 * k + 18 * k, {0.02f, 0.03f, 0.05f, 0.62f});
+    for (size_t i = 0; i < l.size(); i++) renderer.text(24 * k, (20 + 19 * float(i)) * k, l[i].first, l[i].second, k);
+    std::string common = "Tab next demo   WASD + right mouse fly   C tour   F1 hide   F2 quality   F5 reload shaders   F12 screenshot", own = demo_->help();
+    float hh = own.empty() ? 26.f : 45.f, y = float(renderer.height()) - hh * k;
+    renderer.rect(0, y, float(renderer.width()), hh * k, {0.02f, 0.03f, 0.05f, 0.62f});
+    if (!own.empty()) renderer.text(14 * k, y + 4 * k, own, {1, 0.85f, 0.55f, 1}, k);
+    renderer.text(14 * k, float(renderer.height()) - 22 * k, common, {0.75f, 0.8f, 0.85f, 1}, k);
+}
+
+int Engine::run(int argc, char** argv) {
+    std::string shot, want; int w = 1600, h = 900; float at = 4; bool vsync = true, noHud = false, wire = false; std::string keys;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i]; auto next = [&] { return i + 1 < argc ? argv[++i] : ""; };
+        if (a == "--bench") return runBench(i + 1 < argc ? std::max(16, atoi(argv[i + 1])) : 128);
+        else if (a == "--demo") want = next();
+        else if (a == "--shot") shot = next();
+        else if (a == "--time") at = float(atof(next()));
+        else if (a == "--size") sscanf(next(), "%dx%d", &w, &h);
+        else if (a == "--quality") quality_ = atoi(next());
+        else if (a == "--keys") keys = next(); // pressed once before a --shot, e.g. --keys 4W
+        else if (a == "--no-vsync") vsync = false;
+        else if (a == "--no-hud") noHud = true;
+        else if (a == "--wire") wire = true;
+        else if (a == "--version") { printf("Facet %s\n", facetVersion().c_str()); return 0; }
+        else if (a == "--update" || a == "--go-back") return updateTool(findShaders(argv[0]), a == "--go-back");
+        else if (a == "--open") openFile = next();
+        else if (a == "--play") openPlay = true;
+        else if (a == "--sim" || a == "--sim-demo" || a == "--export") { std::string f = next(), o = next(); return blueprintTool(a, f, o); }
+        else {
+            printf("facet [--demo ID] [--size WxH] [--quality 0-3] [--no-vsync] [--no-hud]\n      [--shot FILE.png [--time SECONDS] [--keys KEYS]] [--bench [RESOLUTION]]\n      [--open PROJECT.facet [--play]] [--export PROJECT.facet OUT.cpp]\n\ndemos:\n");
+            for (auto& d : demoList()) printf("  %-10s %s\n", d.id, d.title);
+            return a == "--help" ? 0 : 1;
+        }
+    }
+    std::sort(demoList().begin(), demoList().end(), [](auto& a, auto& b) { return a.order < b.order; });
+    glfwSetErrorCallback([](int, const char* m) { fprintf(stderr, "GLFW: %s\n", m); });
+    if (!glfwInit()) return 1;
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3); glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE); glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, 1);
+    glfwWindowHint(GLFW_DEPTH_BITS, 0);
+    if (!shot.empty()) glfwWindowHint(GLFW_VISIBLE, 0);
+    win_ = glfwCreateWindow(w, h, "Facet", nullptr, nullptr);
+    if (!win_) { fprintf(stderr, "Could not open an OpenGL 3.3 window\n"); glfwTerminate(); return 1; }
+    glfwMakeContextCurrent(win_);
+    glfwSwapInterval(vsync && shot.empty());
+    gInput = &input;
+    glfwSetKeyCallback(win_, [](GLFWwindow*, int k, int, int act, int) { if (k >= 0 && k < 512) { if (act == GLFW_PRESS) gInput->hit[k] = true; if (act != GLFW_RELEASE) gInput->rep[k] = true; gInput->down[k] = act != GLFW_RELEASE; } });
+    glfwSetMouseButtonCallback(win_, [](GLFWwindow*, int b, int act, int) { if (b < 3) { gInput->mouse[b] = act == GLFW_PRESS; if (act == GLFW_PRESS) gInput->click[b] = true; } });
+    glfwSetCharCallback(win_, [](GLFWwindow*, unsigned c) { if (c >= 32 && c < 127) gInput->typed += char(c); });
+    glfwSetScrollCallback(win_, [](GLFWwindow*, double, double y) { gInput->wheel += float(y); });
+    float cs = 1; glfwGetWindowContentScale(win_, &cs, nullptr); contentScale = cs;
+    std::string shaderDir = findShaders(argv[0]); root = std::filesystem::path(shaderDir).parent_path().string(); if (root.empty()) root = ".";
+    if (!shot.empty()) shotTime = at;
+    if (!renderer.init(shaderDir)) { fprintf(stderr, "%s\n", renderer.error.c_str()); glfwTerminate(); return 1; }
+    renderer.setQuality(Quality::preset(quality_));
+    int start = 0;
+    for (size_t i = 0; i < demoList().size(); i++) if (want == demoList()[i].id) start = int(i);
+    load(start);
+    if (noHud) showHud = false;
+
+    using Clock = std::chrono::steady_clock;
+    auto last = Clock::now();
+    float fps = 60;
+    double px = 0, py = 0;
+    glfwGetCursorPos(win_, &px, &py);
+    int settle = 0, frameNo = 0;
+    auto t0 = Clock::now();
+    while (!glfwWindowShouldClose(win_)) {
+        std::fill(std::begin(input.hit), std::end(input.hit), false); std::fill(std::begin(input.rep), std::end(input.rep), false); input.typed.clear(); std::fill(std::begin(input.click), std::end(input.click), false); input.wheel = 0;
+        glfwPollEvents();
+        int fw, fh; glfwGetFramebufferSize(win_, &fw, &fh);
+        if (!fw || !fh) { glfwWaitEventsTimeout(0.1); continue; }
+        renderer.resize(fw, fh);
+        auto now = Clock::now();
+        float real = std::chrono::duration<float>(now - last).count(); last = now;
+        fps += (1 / std::max(real, 1e-4f) - fps) * 0.08f;
+        dt = std::min(real, 0.1f);
+        if (!shot.empty()) { // deterministic: wait for loading, jump to the time asked for, settle, save
+            for (char c : keys) input.hit[int(c)] = frameNo == 0;
+            dt = 1 / 60.f;
+            if (demo_->ready() && settle == 0) { time = at; settle = 1; }
+            if (wire) renderer.wireframe = true;
+        }
+        time += dt;
+        double cx, cy; glfwGetCursorPos(win_, &cx, &cy);
+        int ww, wh; glfwGetWindowSize(win_, &ww, &wh);
+        float sx = float(fw) / float(std::max(ww, 1));
+        input.dx = float(cx - px); input.dy = float(cy - py); px = cx; py = cy; input.mx = float(cx) * sx; input.my = float(cy) * sx;
+
+        bool ui = demo_->ownsScreen(), own = ui || demo_->ownsInput();
+        if (quit_ || (input.pressed(GLFW_KEY_ESCAPE) && !ui)) break;
+        if (switch_ || (input.pressed(GLFW_KEY_TAB) && !ui)) { switch_ = false; load(index_ + (input.key(GLFW_KEY_LEFT_SHIFT) ? -1 : 1)); continue; }
+        if (input.pressed(GLFW_KEY_F1) && !ui) showHud = !showHud;
+        if (input.pressed(GLFW_KEY_F2)) { quality_ = (quality_ + 1) % 4; renderer.setQuality(Quality::preset(quality_)); }
+        if (input.pressed(GLFW_KEY_F5)) renderer.reloadShaders();
+        if (input.pressed(GLFW_KEY_C) && !own) touring = !touring;
+
+        // fly camera
+        if (!own) {
+        glfwSetInputMode(win_, GLFW_CURSOR, input.mouse[1] ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+        if (input.mouse[1]) { touring = false; camera.yaw += input.dx * 0.12f; camera.pitch = clamp(camera.pitch - input.dy * 0.12f, -89, 89); }
+        vec3 f = camera.forward(), r = normalize(cross(f, {0, 1, 0})), mv;
+        if (input.key(GLFW_KEY_W)) mv += f;
+        if (input.key(GLFW_KEY_S)) mv -= f;
+        if (input.key(GLFW_KEY_D)) mv += r;
+        if (input.key(GLFW_KEY_A)) mv -= r;
+        if (input.key(GLFW_KEY_E)) mv.y += 1;
+        if (input.key(GLFW_KEY_Q)) mv.y -= 1;
+        if (dot(mv, mv) > 0) { touring = false; camera.pos += normalize(mv) * (moveSpeed * dt * (input.key(GLFW_KEY_LEFT_SHIFT) ? 4.f : 1.f)); }
+        } else touring = false;
+        if (touring) demo_->tour(*this, time, camera);
+
+        lines_.clear();
+        demo_->update(*this, dt);
+        if (showHud && !ui) drawHud(fps);
+        renderer.render(camera, env, time);
+        frameNo++;
+        if (!shot.empty() && settle > 0 && ++settle > 7) {
+            bool ok = renderer.screenshot(shot);
+            printf("%s: %d frames, %.1fs, %zu triangles\n", shot.c_str(), frameNo, std::chrono::duration<float>(Clock::now() - t0).count(), renderer.stats.triangles);
+            if (!ok) fprintf(stderr, "could not write %s\n", shot.c_str());
+            break;
+        }
+        if (input.pressed(GLFW_KEY_F12)) { char n[64]; for (int i = 1;; i++) { snprintf(n, sizeof n, "facet_%03d.png", i); if (!std::filesystem::exists(n)) break; } renderer.screenshot(n); }
+        glfwSwapBuffers(win_);
+    }
+    demo_.reset();
+    renderer.shutdown();
+    glfwTerminate();
+    if (again_) { // a new build has been put in place
+        auto dir = std::filesystem::absolute(root); auto exe = std::filesystem::absolute(argv[0]).filename();
+        if (!startProgram((dir / exe).string(), dir.string())) fprintf(stderr, "Updated. Please start Facet again\n");
+    }
+    return 0;
+}
+} // namespace facet
+
+int main(int argc, char** argv) { facet::Engine e; return e.run(argc, argv); }

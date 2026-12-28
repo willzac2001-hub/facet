@@ -1,0 +1,156 @@
+# Facet
+
+A small C++20 game engine for tech demos, with a visual blueprint editor. Shapes are described with maths, turned into polygons by
+whichever method you choose, and drawn by a deferred HDR renderer. All the engine, editor and shader code is here to read. The only library is GLFW (window and input), included in `third_party`.
+
+## Run
+
+Windows: double click `facet.exe`. Keep it next to the `shaders` folder. It is unsigned, so Windows may
+ask you to confirm the first time.
+
+Facet opens in the blueprint editor. The Demos button (or Tab inside a demo) moves to the other demos.
+
+In the demos:
+
+| Key | |
+|---|---|
+| Tab | next demo |
+| Right mouse + WASD, Q/E, Shift | fly |
+| C | automatic camera on/off |
+| F1 / F2 | hide panel / change quality |
+| F5 | reload shaders while running |
+| F12 | save a screenshot |
+
+Demos: **editor** (the blueprint editor), **coast** (diggable islands), **city** (neon rain, 860 lights), **belt** (40,000 asteroids),
+**lab** (compare polygon methods), **hello** (the starter to copy).
+
+## Blueprints
+
+A project has **objects** and **logic**, shown as tabs.
+
+- An **object** tab is a shape graph. Start with a basic shape, change it, Paint it, wire it into Shape Output.
+  The model on the right updates as you drag numbers.
+- The **Logic** tab is what happens. Start from a red event node and follow the white wire: On Start > Spawn.
+
+| Do this | To |
+|---|---|
+| Right click, or Space | search for a node and add it |
+| Right drag, wheel | move around, zoom |
+| Drag from a pin | connect. Drop on empty space to list only the nodes that fit |
+| Alt+click a pin or wire | disconnect |
+| Drag a number (Shift faster, Ctrl finer) | change it |
+| Click a number | type it, Tab goes to the next |
+| Hover a pin while playing | see its value right now |
+| C / F / Del | comment box around the selection / fit to view / delete |
+| Ctrl+Z, Y, C, X, V, D, A, S | undo, redo, copy, cut, paste, duplicate, select all, save |
+| F5 / Esc / F11 | play / stop / full window |
+
+Edits apply while the game is running, so you can tune it live. Wires glow as they fire.
+
+Wire colours: white runs things in order, green is a number, yellow a vector, pink a colour, red true/false,
+teal a shape, blue a thing in the world.
+
+Shapes are measured in units of about a metre, up to 64 across. For something bigger, raise Scale in Spawn.
+Click Shape Output to choose the polygon method, or have Facet test them all and pick.
+
+Projects are plain text files in `projects/`. **Export C++** writes a normal demo into `demos/`; rebuild Facet
+and it is in the list. From a terminal: `facet --open "projects/Crystal Catcher.facet" --play`, or
+`facet --export PROJECT.facet demos/mine.cpp`.
+
+To add your own node, add one entry to `src/nodes.cpp`. Search, running and export all pick it up.
+
+## Updates and versions
+
+The button showing the version number, top right of the toolbar, turns orange when a new build is out. It
+downloads the build from this repo's Releases page, checks it against its published fingerprint, installs it and
+restarts. The build it replaced is kept, so the same menu can switch back. From a terminal: `facet --update` and
+`facet --go-back`.
+
+- Your projects are never changed by an update.
+- If you edited an engine file, the update replaces it and puts your copy in `backup/files`. If you plan to change
+  the engine itself, use a git clone and `git pull` instead.
+- At start, Facet asks GitHub for the newest version number and sends nothing about you. You can turn that off in
+  the same menu.
+
+**History** lists every save of the open project (the newest 100) and brings any of them back.
+
+### Publishing a new build
+
+1. Change the number in `VERSION` and add its bullet points to `CHANGELOG.md`. They appear in the update menu.
+2. Push to `main`. GitHub builds Facet on Windows, runs the tests, and publishes it if that number is new.
+
+The repo has to be public for the button to work, because Facet downloads without signing in.
+
+## Build
+
+Visual Studio 2022 with "Desktop development with C++": File > Open > Folder, pick this folder, choose
+`facet.exe`, press Run. Pick the Release configuration for real speed.
+
+Or from a terminal:
+
+    cmake -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --config Release
+
+Linux needs the X11 and OpenGL development packages. `-DFACET_NATIVE=ON` tunes for your own CPU.
+
+## Choosing the maths
+
+| Method | Good for | Weak at |
+|---|---|---|
+| Marching Cubes | smooth shapes, low cost | rounds off sharp corners |
+| Marching Tetrahedra | simplest rules, no special cases | about 3x the triangles |
+| Surface Nets | terrain, rocks, anything rebuilt live | softest result |
+| Dual Contouring | machines, buildings, hard edges | about 2x the time of Marching Cubes |
+| Greedy Voxels | block worlds | only blocks |
+| + `simplify` | removing triangles from flat areas | slower to build, so do it at load time |
+
+To decide with numbers, run `facet --bench 128`, or press B in the lab. V changes the goal between speed,
+fewest triangles, accuracy and balanced. The bench also self-tests that meshes are watertight, that
+neighbouring chunks join, and that skipping empty space does not change the result.
+
+    MeshSettings s;
+    s.mesher   = Mesher::DualContouring;
+    s.simplify = 0.05f;               // allowed error, in cells
+    MeshData m = polygonize(field, bounds, 96, s);
+
+`Field::lipschitz` says how fast your distance function can change (1 for the shapes in `sdf.h`). It lets the
+sampler skip empty space. If you add noise and see holes, raise it to 2 or so; 0 turns skipping off.
+
+## Make a demo in C++
+
+1. Copy `demos/hello.cpp`, rename the class and the last line.
+2. Rebuild. Every `.cpp` in `demos/` is found automatically.
+3. `facet --demo yourid` starts straight in it. To share it, send `facet.exe` and `shaders/`.
+
+`facet --demo city --shot pic.png --size 1920x1080 --time 12` renders a still without opening a window.
+
+## Where things are
+
+| File | |
+|---|---|
+| `src/geometry.*` | the polygon methods, simplifier and benchmark |
+| `src/renderer.*` | culling, detail levels, shadows, lighting passes |
+| `src/nodes.cpp` | every blueprint node |
+| `src/blueprint.*` | graphs: saving, running, C++ export |
+| `src/world.*` | spawned things, simple physics, events; used by graphs and exported C++ |
+| `demos/editor.cpp` | the editor's user interface |
+| `src/engine.*` | window, camera, demo interface |
+| `src/sdf.h`, `src/math.h`, `src/jobs.h` | shapes, vectors and noise, thread pool |
+| `shaders/` | everything visual, editable live with F5 |
+
+## Where the speed comes from
+
+- Empty 8x8x8 bricks are skipped after a single distance check.
+- Meshing and culling run on all CPU cores; terrain rebuilds in the background.
+- 24 byte vertices, and 16 bit indices when they fit.
+- Identical objects are drawn together, each with its own culling and detail level.
+- Lighting costs depend on pixels, not triangles. Fog, occlusion and reflections run at half resolution.
+- Sky and clouds are computed once and reused until the weather or sun changes.
+
+## Not included yet
+
+Sound, stacking or rotating physics (things fall, bounce and touch, but don't pile up), character animation,
+and loading models or textures. In blueprints: breakpoints, and grouping nodes into your own functions
+(On Message with Send Message covers the simple cases).
+
+GLFW is under the zlib licence (see `third_party/glfw/LICENSE.md`).

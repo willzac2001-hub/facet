@@ -1,0 +1,41 @@
+name: Build and publish Facet
+# Every push is built and tested. When VERSION holds a number that has no release yet, the build is published
+# and everyone's Update button finds it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: false }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -B build -A x64
+          cmake --build build --config Release --parallel
+      - name: Test
+        shell: bash
+        run: |
+          set -e
+          F=build/Release/facet.exe
+          $F --version
+          $F --bench 64
+          for p in projects/*.facet; do $F --sim "$p" 900; done
+      - name: Package
+        run: python tools/package.py build/Release/facet.exe dist
+      - uses: actions/upload-artifact@v4
+        with: { name: facet-windows, path: dist }
+      - name: Publish if this version is new
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(tr -d '\r\n' < VERSION)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V is already out. Raise VERSION to publish."; exit 0; fi
+          gh release create "v$V" dist/version.txt dist/facet-windows.pkg dist/facet-windows.zip --title "Facet $V" --notes-file dist/notes.md --target "$GITHUB_SHA"

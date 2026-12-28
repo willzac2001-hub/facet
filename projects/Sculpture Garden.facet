@@ -1,0 +1,173 @@
+facet 1
+name Sculpture Garden
+object Tower
+node 1 40 60 Box
+ set Size = 1 3.2 1
+ set Rounding = 0
+node 2 40 260 Cylinder
+ set Radius = 0.42
+ set Height = 5
+node 3 360 120 Cut
+ set Blend = 0.03
+node 4 670 120 Twist
+ set Degrees = 55
+node 5 360 360 Position
+node 6 670 360 Map Range
+ set From Low = -1.6
+ set From High = 1.6
+node 7 990 340 Mix Color
+ set A = 0.85 0.12 0.05
+ set B = 1 0.75 0.3
+node 8 1300 120 Paint
+ set Roughness = 0.42
+ set Metal = 1
+node 9 1640 120 Shape Output
+ set Detail = 90
+link 1:Shape > 3:Shape
+link 2:Shape > 3:Cutter
+link 3:Shape > 4:Shape
+link 4:Shape > 8:Shape
+link 5:Y > 6:Value
+link 6: > 7:Amount
+link 7: > 8:Color
+link 8:Shape > 9:Shape
+object Lantern
+node 1 40 60 Sphere
+ set Radius = 0.9
+node 2 340 60 Hollow
+ set Thickness = 0.09
+node 3 40 200 Gyroid
+ set Scale = 8
+node 4 650 100 Overlap
+node 5 960 100 Paint
+ set Color = 0.1 0.5 0.55
+ set Roughness = 0.3
+node 6 650 320 Sphere
+ set Radius = 0.4
+node 7 960 340 Paint
+ set Color = 1 0.5 0.12
+ set Glow = 0.45
+node 8 1300 200 Join
+node 9 1610 200 Shape Output
+ set Method = 2
+ set Detail = 110
+ set Simplify = 0
+link 1:Shape > 2:Shape
+link 2:Shape > 4:A
+link 3:Shape > 4:B
+link 4:Shape > 5:Shape
+link 6:Shape > 7:Shape
+link 5:Shape > 8:A
+link 7:Shape > 8:B
+link 8:Shape > 9:Shape
+object Ball
+node 1 40 60 Sphere
+ set Radius = 0.35
+node 2 360 60 Paint
+ set Color = 1 1 1
+ set Roughness = 0.2
+node 3 690 60 Shape Output
+ set Method = 0
+ set Detail = 32
+link 1:Shape > 2:Shape
+link 2:Shape > 3:Shape
+logic
+node 50 20 -30 Comment
+ set Text = A ring of towers, built with a loop
+ set Color = 0.2 0.5 0.35
+ size 2310 560
+node 1 50 20 On Start
+node 2 320 20 Set Sun
+ set Height = 11
+ set Direction = 25
+ set Brightness = 1.2
+node 3 670 20 Set Fog
+ set Amount = 0.35
+node 4 970 20 Set Ground
+ set Color = 0.3 0.3 0.32
+ set Roughness = 0.3
+node 5 1310 20 Repeat
+ set Times = 9
+node 6 50 260 Multiply
+ set B = 0.698
+node 7 360 250 Cosine
+ set Size = 7
+node 8 360 390 Sine
+ set Size = 7
+node 9 680 290 Make Vector
+ set Y = 1.6
+node 10 1660 20 Spawn
+ set Object = Tower
+node 11 1660 270 Spawn
+ set Object = Lantern
+ set Position = 0 1.6 0
+node 12 2030 270 Attach Light
+ set Color = 1 0.5 0.15
+ set Brightness = 22
+ set Reach = 14
+node 13 2030 20 Set Spin
+ set Degrees Per Second = 0 14 0
+node 51 20 580 Comment
+ set Text = Slow camera, and press Space to throw a ball
+ set Color = 0.25 0.4 0.75
+ size 2310 670
+node 20 50 640 Every Frame
+node 21 360 640 Sine
+ set Speed = 0.15
+ set Size = 12
+node 22 360 790 Cosine
+ set Speed = 0.15
+ set Size = 12
+node 23 710 680 Make Vector
+ set Y = 3.2
+node 24 1050 640 Set Camera
+ set Look At = 0 1.5 0
+ set Zoom = 50
+node 30 50 960 On Key Pressed
+node 31 360 960 Spawn
+ set Object = Ball
+ set Position = 0 4 0
+node 32 790 960 Set Gravity
+ set Bounce = 0.75
+node 33 1160 960 Set Velocity
+node 34 360 1150 Random
+ set Min = -4
+ set Max = 4
+node 35 790 1150 Make Vector
+ set Y = 5
+node 36 1520 960 Wait
+ set Seconds = 6
+node 37 1840 960 Destroy
+link 1: > 2:
+link 2: > 3:
+link 3: > 4:
+link 4: > 5:
+link 5:Index > 6:A
+link 6: > 7:Value
+link 6: > 8:Value
+link 7: > 9:X
+link 8: > 9:Z
+link 9: > 10:Position
+link 5:Each > 10:
+link 5:After > 11:
+link 11: > 12:
+link 11:Thing > 12:Thing
+link 10: > 13:
+link 10:Thing > 13:Thing
+link 20:Time > 21:Value
+link 20:Time > 22:Value
+link 21: > 23:X
+link 22: > 23:Z
+link 20: > 24:
+link 23: > 24:Position
+link 30: > 31:
+link 31: > 32:
+link 31:Thing > 32:Thing
+link 32: > 33:
+link 31:Thing > 33:Thing
+link 34: > 35:X
+link 34: > 35:Z
+link 35: > 33:Per Second
+link 33: > 36:
+link 31:Thing > 37:Thing
+link 36:Then > 37:

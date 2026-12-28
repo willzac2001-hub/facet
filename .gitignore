@@ -1,0 +1,13 @@
+/build*/
+/out/
+/.vs/
+/facet.exe
+/facet
+/facet.old.exe
+/backup/
+/dist/
+/settings.txt
+/update.tmp
+/facet_*.png
+/projects/autosave.facet
+/projects/history/

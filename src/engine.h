@@ -1,0 +1,73 @@
+// Facet - the application layer: window, input, camera, and the Demo interface you write against.
+#pragma once
+#include "jobs.h"
+#include "renderer.h"
+#include "sdf.h"
+#include <cstring>
+#include <mutex>
+
+struct GLFWwindow;
+namespace facet {
+
+struct Input {
+    bool down[512] = {}, hit[512] = {};       // GLFW key codes; `hit` is true for one frame
+    bool mouse[3] = {}, click[3] = {};
+    bool rep[512] = {};                       // like `hit`, but also repeats while held (for typing)
+    std::string typed;                        // characters entered this frame
+    float mx = 0, my = 0, dx = 0, dy = 0, wheel = 0;
+    bool key(int k) const { return down[k]; }
+    bool pressed(int k) const { return hit[k]; }
+};
+
+class Engine;
+class Demo {
+public:
+    virtual ~Demo() = default;
+    virtual void init(Engine&) {}
+    virtual void update(Engine&, float dt) = 0;            // move things, then queue draws
+    virtual bool tour(Engine&, float, Camera&) { return false; } // optional automatic camera; return true if set
+    virtual bool ready() { return true; }                  // false while loading in the background
+    virtual bool ownsInput() { return false; }             // true: no fly camera or tour, the demo uses the keys itself
+    virtual bool ownsScreen() { return false; }            // true: no panel or hotkeys either (the editor)
+    virtual std::string help() { return ""; }
+};
+struct DemoInfo { const char *id, *title; Demo* (*create)(); int order; };
+std::vector<DemoInfo>& demoList();
+struct DemoRegistrar { DemoRegistrar(DemoInfo i) { demoList().push_back(i); } };
+// Put this at the bottom of a .cpp in demos/ and it shows up in the engine.
+#define FACET_DEMO(Class, id, title, order) \
+    static facet::DemoRegistrar reg_##Class({id, title, [] { return static_cast<facet::Demo*>(new Class); }, order});
+
+class Engine {
+public:
+    int run(int argc, char** argv);
+    Renderer renderer;
+    Input input;
+    Camera camera;
+    Environment env;
+    float time = 0, dt = 0, moveSpeed = 12;
+    bool showHud = true, touring = true;
+    float contentScale = 1;                 // the monitor's text scaling, e.g. 1.5
+    std::string root = ".";                 // folder holding shaders/, projects/ and demos/
+    float shotTime = -1;                    // seconds to show when saving a still, else -1
+    std::string openFile; bool openPlay = false; // from --open and --play
+    void nextDemo() { switch_ = true; }
+    void quit(bool startAgain = false) { quit_ = true; again_ = startAgain; }
+    int quality() const { return quality_; }
+    void setQuality(int q) { quality_ = q; renderer.setQuality(Quality::preset(q)); }
+    // Ray through the mouse cursor (or the screen centre while looking around).
+    vec3 mouseRay() const;
+    bool project(vec3 world, float& x, float& y) const; // to pixels; false if behind the camera
+    // Extra lines for the panel in the top left corner.
+    void hud(const std::string& line, vec4 color = {0.85f, 0.9f, 0.95f, 1}) { lines_.push_back({line, color}); }
+
+private:
+    void load(int index);
+    void drawHud(float fps);
+    bool switch_ = false, quit_ = false, again_ = false;
+    GLFWwindow* win_ = nullptr;
+    std::unique_ptr<Demo> demo_;
+    int index_ = 0, quality_ = 2;
+    std::vector<std::pair<std::string, vec4>> lines_;
+};
+} // namespace facet
