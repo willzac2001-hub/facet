@@ -42,7 +42,7 @@ void main() {
     vec3 P = worldAt(vUV, d), V = normalize(uCam.xyz - P);
     if (d >= 1.0) {
         vec3 dir = -V, c = textureLod(tSky, dirToUV(dir), 0.0).rgb;
-        float mu = dot(dir, uSun.xyz), night = uSkyA.x > 0.5 ? (uSkyA.x < 1.5 ? 1.0 : 0.0) : smoothstep(0.02, -0.12, uSun.y);
+        float mu = dot(dir, uSun.xyz), night = uSkyA.x > 0.5 ? (uSkyA.x < 1.5 ? 1.0 : 0.0) : max(smoothstep(0.02, -0.12, uSun.y), smoothstep(0.3, 0.08, uSkyA.w));
         if (night > 0.0 && dir.y > -0.02 - uSkyA.x) c += stars(dir) * night;
         if (uSkyA.x < 1.5) {
             float clear = uSkyA.x > 0.5 ? 1.0 : exp(-max(0.0, dot(c, vec3(0.33)) - 6.0) * 0.1);

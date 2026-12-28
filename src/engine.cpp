@@ -24,6 +24,31 @@ static std::string findShaders(const char* exe) {
         if (fs::exists(p / "common.glsl", ec)) return p.string();
     return "shaders";
 }
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+} // namespace facet
+#include <windows.h>
+namespace facet {
+static void setRumble(float a, float b) { // found at run time, so nothing breaks where it is missing
+    struct V { WORD l, r; }; using F = DWORD(WINAPI*)(DWORD, V*);
+    static F f = [] { for (auto n : {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"}) if (HMODULE m = LoadLibraryW(n)) return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(m, "XInputSetState"))); return F(nullptr); }();
+    if (f) { V v{WORD(saturate(a) * 65535), WORD(saturate(b) * 65535)}; f(0, &v); }
+}
+#else
+static void setRumble(float, float) {}
+#endif
+void Engine::rumble(float a, float b, float s) { if (input.padOn) { setRumble(a, b); rumbleLeft_ = s; } }
+void Engine::readPad() {
+    Input& in = input; bool was[17]; std::copy(std::begin(in.pad), std::end(in.pad), was); GLFWgamepadstate s; bool on = false;
+    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_4 && !on; j++) if (glfwJoystickIsGamepad(j) && glfwGetGamepadState(j, &s)) { on = true; if (const char* n = glfwGetGamepadName(j)) in.padName = n; }
+    in.padOn = on; std::fill(std::begin(in.pad), std::end(in.pad), false); std::fill(std::begin(in.padHit), std::end(in.padHit), false); in.lx = in.ly = in.rx = in.ry = 0; if (!on) return;
+    for (int i = 0; i < 15; i++) in.pad[i] = s.buttons[i] == GLFW_PRESS;
+    for (int i = 0; i < 2; i++) in.pad[15 + i] = s.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER + i] > (was[15 + i] ? -0.5f : -0.2f);
+    for (int i = 0; i < 17; i++) in.padHit[i] = in.pad[i] && !was[i];
+    in.lx = s.axes[0]; in.ly = s.axes[1]; in.rx = s.axes[2]; in.ry = s.axes[3];
+}
 static std::string human(size_t n) {
     char b[32];
     if (n >= 1000000) snprintf(b, sizeof b, "%.2fM", double(n) / 1e6); else if (n >= 1000) snprintf(b, sizeof b, "%.1fk", double(n) / 1e3); else snprintf(b, sizeof b, "%zu", n);
@@ -157,6 +182,7 @@ int Engine::run(int argc, char** argv) {
     while (!glfwWindowShouldClose(win_)) {
         std::fill(std::begin(input.hit), std::end(input.hit), false); std::fill(std::begin(input.rep), std::end(input.rep), false); input.typed.clear(); std::fill(std::begin(input.click), std::end(input.click), false); input.wheel = 0;
         glfwPollEvents();
+        readPad();
         int fw, fh; glfwGetFramebufferSize(win_, &fw, &fh);
         if (!fw || !fh) { glfwWaitEventsTimeout(0.1); continue; }
         renderer.resize(fw, fh);
@@ -164,6 +190,7 @@ int Engine::run(int argc, char** argv) {
         float real = std::chrono::duration<float>(now - last).count(); last = now;
         fps += (1 / std::max(real, 1e-4f) - fps) * 0.08f;
         dt = std::min(real, 0.1f);
+        if (rumbleLeft_ > 0 && (rumbleLeft_ -= dt) <= 0) setRumble(0, 0);
         if (!shot.empty()) { // deterministic: wait for loading, jump to the time asked for, settle, save
             for (char c : keys) input.hit[int(c)] = frameNo == 0;
             dt = 1 / 60.f;
@@ -178,7 +205,7 @@ int Engine::run(int argc, char** argv) {
 
         bool ui = demo_->ownsScreen(), own = ui || demo_->ownsInput();
         if (quit_ || (input.pressed(GLFW_KEY_ESCAPE) && !ui && !demo_->usesEscape())) break;
-        if (switch_ || (input.pressed(GLFW_KEY_TAB) && !ui)) { switch_ = false; load(index_ + (input.key(GLFW_KEY_LEFT_SHIFT) ? -1 : 1)); continue; }
+        if (switch_ || (input.pressed(GLFW_KEY_TAB) && !ui && !demo_->usesTab())) { switch_ = false; load(index_ + (input.key(GLFW_KEY_LEFT_SHIFT) ? -1 : 1)); continue; }
         if (input.pressed(GLFW_KEY_F1) && !ui) showHud = !showHud;
         if (input.pressed(GLFW_KEY_F2)) { quality_ = (quality_ + 1) % 4; renderer.setQuality(Quality::preset(quality_)); }
         if (input.pressed(GLFW_KEY_F5) && !ui) renderer.reloadShaders();
@@ -216,7 +243,7 @@ int Engine::run(int argc, char** argv) {
         if (input.pressed(GLFW_KEY_F12)) { char n[64]; for (int i = 1;; i++) { snprintf(n, sizeof n, "facet_%03d.png", i); if (!std::filesystem::exists(n)) break; } renderer.screenshot(n); }
         glfwSwapBuffers(win_);
     }
-    demo_.reset();
+    demo_.reset(); setRumble(0, 0);
     renderer.shutdown();
     glfwTerminate();
     if (again_) { // a new build has been put in place

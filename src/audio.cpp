@@ -16,10 +16,10 @@ Sound Audio::make(float seconds, const std::function<float(float)>& f, bool loop
     if (!loops) for (size_t i = 0, n = std::min<size_t>(s.size(), 400); i < n; i++) s[s.size() - 1 - i] *= float(i) / float(n);
     return s;
 }
-int Audio::play(const Sound& s, float vol, float pitch, float pan, bool loop) {
+int Audio::play(const Sound& s, float vol, float pitch, float pan, bool loop, Channel ch) {
     if (s.empty()) return 0;
     std::lock_guard l(m_);
-    Voice v; v.s = &s; v.vol = vol; v.pitch = v.cp = pitch; v.pan = v.cn = pan; v.loop = loop; v.id = next_++; v.cv = loop ? 0 : vol;
+    Voice v; v.s = &s; v.vol = vol; v.pitch = v.cp = pitch; v.pan = v.cn = pan; v.loop = loop; v.id = next_++; v.group = int(ch); v.cv = loop ? 0 : vol;
     if (voices_.size() >= 40) { auto q = std::find_if(voices_.begin(), voices_.end(), [](auto& k) { return !k.loop; }); if (q == voices_.end()) return 0; voices_.erase(q); }
     voices_.push_back(v);
     return v.id;
@@ -32,11 +32,11 @@ void Audio::mix(float* out, int n) {
     std::lock_guard l(m_);
     float master = master_;
     for (auto& v : voices_) {
-        const Sound& s = *v.s; double len = double(s.size());
+        const float level = group_[v.group]; const Sound& s = *v.s; double len = double(s.size());
         for (int i = 0; i < n; i++) {
             v.cv += (v.vol - v.cv) * 0.0015f; v.cp += (v.pitch - v.cp) * 0.0015f; v.cn += (v.pan - v.cn) * 0.0015f;
             if (v.at >= len) { if (!v.loop) break; v.at = std::fmod(v.at, len); }
-            size_t a = size_t(v.at), b = a + 1 < s.size() ? a + 1 : v.loop ? 0 : a; float f = float(v.at - double(a)), x = (s[a] + (s[b] - s[a]) * f) * v.cv;
+            size_t a = size_t(v.at), b = a + 1 < s.size() ? a + 1 : v.loop ? 0 : a; float f = float(v.at - double(a)), x = (s[a] + (s[b] - s[a]) * f) * v.cv * level;
             out[i * 2] += x * std::min(1.f, 1 - v.cn); out[i * 2 + 1] += x * std::min(1.f, 1 + v.cn);
             v.at += v.cp;
         }
@@ -45,6 +45,7 @@ void Audio::mix(float* out, int n) {
     for (int i = 0; i < n * 2; i++) out[i] = std::tanh(out[i] * master); // gentle limit instead of harsh clipping
 }
 Audio::Audio() {
+    for (auto& g : group_) g = 1.f;
 #ifdef _WIN32
     thread_ = std::thread([this] {
         constexpr int N = 640, B = 4; // about 45 ms of delay in all

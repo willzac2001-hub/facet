@@ -1,5 +1,15 @@
 # Changes
 
+## 0.4.0
+- Dust and Blades: a command view from above. Select people, order them about, stop time, then be one person again
+- Options: separate volumes, sensitivity, difficulty, picture, shake and flashes, and every key can be changed
+- Controllers work, with vibration, aim help and buttons you can change
+- Choose your look: helmets, coats, armour and blade colours, blade types
+- A bigger desert with day and night, a second town, trading, bounties, dust hounds, armour and four warlords
+- Build a base at Broken Wells and defend it from raiders. Lead up to 24 people
+- Music, wind, a map, a journal and a guide to the fighting
+- For your own demos: controller input, vibration, a volume for each kind of sound, and skies that change smoothly
+
 ## 0.3.0
 - New game, Dust and Blades: laser swords, mind powers, wounds and a squad in an open desert
 - New demos: Swarm and Crystal Cavern

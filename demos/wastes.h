@@ -14,13 +14,14 @@ inline float ease(float t) { t = saturate(t); return t * t * (3 - 2 * t); }
 inline vec3 flat(vec3 v) { return {v.x, 0, v.z}; }
 
 // ===== the land ==============================================================
-enum class Spot { Town, Bandits, Gunners, Ruins, Order };
+enum class Spot { Town, Bandits, Gunners, Ruins, Order, Market, Nest, Claim }; // on a person, Town means they roam
 struct Place { const char* name; vec3 at; float r; Spot kind; float level; };
 inline const std::vector<Place>& places() {
-    static const std::vector<Place> p = {{"Last Well", {0, 0, 0}, 24, Spot::Town, 40}, {"Bandit Camp", {78, 0, -52}, 13, Spot::Bandits, 11}, {"Gun Post", {-86, 0, -84}, 14, Spot::Gunners, 18}, {"The Old Machine", {58, 0, 104}, 17, Spot::Ruins, 18}, {"Red Order Keep", {-118, 0, 62}, 20, Spot::Order, 40}};
+    static const std::vector<Place> p = {{"Last Well", {0, 0, 0}, 24, Spot::Town, 40}, {"Bandit Camp", {78, 0, -52}, 13, Spot::Bandits, 11}, {"Gun Post", {-86, 0, -84}, 14, Spot::Gunners, 18}, {"The Old Machine", {58, 0, 104}, 17, Spot::Ruins, 18}, {"Red Order Keep", {-118, 0, 62}, 20, Spot::Order, 40},
+        {"Drybone", {165, 0, 40}, 24, Spot::Market, 40}, {"Hound Nest", {-6, 0, -150}, 14, Spot::Nest, 15}, {"Broken Wells", {-46, 0, 126}, 19, Spot::Claim, 0}};
     return p;
 }
-constexpr float WorldR = 190;
+constexpr float WorldR = 235;
 inline float ground(float x, float z) {
     float dune = 3.4f * fbm({x * 0.016f, 2, z * 0.022f}, 3) + 0.5f * std::sin(x * 0.11f + 2.5f * noise({x * 0.02f, 8, z * 0.02f})) + 0.35f * noise({x * 0.09f, 5, z * 0.09f});
     float m = noise({x * 0.013f + 7, 11, z * 0.013f}) + 0.35f * noise({x * 0.05f, 4, z * 0.05f}); // mesas: flat topped, too steep to walk up
@@ -30,6 +31,9 @@ inline float ground(float x, float z) {
     return dune * (0.12f + 0.88f * keep) + rock * keep;
 }
 struct Block { vec3 at; float r, h; }; // things you can't walk through
+} // namespace wastes
+#include "wastes_paths.h"
+namespace wastes {
 
 // ===== swinging a sword ======================================================
 struct Pose { vec3 hand{0.22f, 1.1f, 0.42f}, blade{-0.25f, 1, 0.3f}; float twist = 0, lean = 0; }; // x right, y up, z forward
@@ -57,6 +61,21 @@ inline const char* skillName(int i) { static const char* n[] = {"Attack", "Defen
 inline std::string does(const std::string& who, const char* they, const char* you) { return who + " " + (who == "You" ? you : they); }
 inline const char* gradeName(int g) { static const char* n[] = {"Scrap", "Worn", "Standard", "Fine", "Master", "Legendary"}; return n[std::min(g, 5)]; }
 
+inline const char* suitName(int g) { static const char* n[] = {"Rags", "Leather", "Plate", "Order plate", "Warlord plate"}; return n[std::min(g, 4)]; }
+
+// ===== trade, work and building ==============================================
+enum Good { Water, Cloth, Spice, Parts_, Goods };
+inline const char* goodName(int i) { static const char* n[] = {"Water", "Cloth", "Spice", "Machine parts"}; return n[i]; }
+enum Build { House, Well, Yard, Turret, Workshop, Builds };
+struct Plan { const char *name, *what; int cost, most; };
+inline const Plan& plan(int i) { static const Plan p[] = {{"House", "Heals people who stay here. Room for 4 more in your squad", 160, 3}, {"Deep well", "Fills 8 water a day, to sell", 140, 2}, {"Training yard", "People who stay here learn to fight", 180, 1}, {"Turret", "Shoots at raiders", 170, 3}, {"Workshop", "Makes 3 machine parts a day. Repairs swords and armour cheaper", 260, 2}}; return p[i]; }
+enum Prey { Bandit, Gunner, OrderBlade, Hound, Machine, Preys };
+struct Job { int prey = 0, need = 0, have = 0, pay = 0; bool taken = false; };
+inline const char* preyName(int i) { static const char* n[] = {"dust bandits", "gunners", "Order blades", "dust hounds", "old machines"}; return n[i]; }
+struct Boss { const char* name; Spot at; const char* hint; };
+inline const Boss& boss(int i) { static const Boss b[] = {{"The Red Warden", Spot::Order, "waits in the Red Order Keep"}, {"Grinder", Spot::Bandits, "comes to the Bandit Camp once you have cleared it"}, {"Long Eye", Spot::Gunners, "comes to the Gun Post once you have cleared it"}, {"Old Mother", Spot::Nest, "comes to the Hound Nest once you have cleared it"}}; return b[i]; }
+enum class Order { Follow, Go, Sweep, Attack, Hold }; // what you told somebody to do
+
 struct Controls { vec3 move; float face = 0; bool turn = false, attack = false, thrown = false, jump = false, jumpHeld = false, roll = false, push = false, pull = false, haste = false, bolt = false, heal = false, aid = false; int swing = -1; vec3 aim{0, 0, -1}; };
 enum class Act { Free, Windup, Strike, Recover, Recoil, Stagger, Roll, Lock, Down };
 enum Team { Squad, Hostile, Townsfolk };
@@ -67,7 +86,8 @@ struct Fighter {
     vec3 pos, vel; float yaw = 0, scale = 1; bool air = false; float airTime = 0, flip = 0, haste = 0;
     float hp[Parts], blood = 100, bleed = 0; bool lost[Parts] = {}, metal[Parts] = {}; float skill[Skills] = {10, 10, 10, 10, 10, 10};
     float guard = 100, mind = 100, rest = 0; int stance = 1, grade = 0, cats = 0;
-    bool gun = false, npc = false, dead = false, armed = true, looted = false, champion = false, hold = false;
+    bool gun = false, npc = false, dead = false, armed = true, looted = false, champion = false, beast = false, raider = false;
+    int suit = 0, boss = -1, helm = 0, coat = 1, hiltKind = 0; Order order = Order::Follow; int target = 0; std::vector<vec3> path; vec3 pathTo; float repath = 0;
     Act act = Act::Free; float t = 0, len = 1; int move = 0, combo = 0, attackId = 0, lockId = 0; bool queued = false, landed = false;
     float invulnerable = 0, flash = 0, blockTime = 0, blockSide = 1, downFor = 0, zap = 0, powerPose = 0; vec3 rollDir;
     Pose pose; float fall = 0, fallDir = 1; vec3 color{0.2f, 0.55f, 1}, armour{0.7f, 0.72f, 0.78f};
@@ -82,18 +102,19 @@ struct Fighter {
     bool up() const { return act != Act::Down; }
     bool swinging() const { return act == Act::Windup || act == Act::Strike; }
     vec3 chest() const { return pos + vec3(0, 1.25f * scale, 0); }
+    void middle(vec3& lo, vec3& hi) const { if (beast) { lo = pos + vec3(0, 0.55f * scale, 0) - fwd() * (0.5f * scale); hi = pos + vec3(0, 0.65f * scale, 0) + fwd() * (0.6f * scale); } else { lo = pos + vec3(0, 0.2f, 0); hi = pos + vec3(0, 1.72f * scale, 0); } } // the line that swords try to hit
     void go(Act a, float s) { act = a; t = 0; len = s; }
     bool bad(int p) const { return lost[p] ? !metal[p] : hp[p] <= 0; }
     float legs() const { int n = bad(LegL) + bad(LegR); return n == 2 ? 0.28f : n ? 0.6f : 1; }
     float arms() const { return bad(ArmR) ? (bad(ArmL) ? 0.35f : 0.6f) : 1; }
     float level() const { float s = 0; for (int i = 0; i < 4; i++) s += skill[i]; return s / 4; }
-    bool canBlock() const { return up() && armed && !gun && !npc && guard > 0 && (act == Act::Free || act == Act::Recover) && !(length(vel) > 4.6f); }
+    bool canBlock() const { return up() && armed && !gun && !npc && !beast && guard > 0 && (act == Act::Free || act == Act::Recover) && !(length(vel) > 4.6f); }
 };
 struct Bolt { vec3 pos, vel; int team = 1, from = 0; float life = 3; vec3 color; };
 struct Thrown { int owner = 0; vec3 pos, dir; float t = 0; std::vector<int> hit; bool back = false; };
 struct Drone { int id = 0; vec3 pos, vel, home; float hp = 40, fire = 2, phase = 0, charge = 0, flash = 0, fall = 0; bool dead = false; };
 
-struct Event { enum Kind { Swing, Clash, Hit, Sever, Down, Death, Bolt, Deflect, Roll, Jump, Land, Push, Pull, Haste, Heal, Throw, Catch, Break, Lock, LockEnd, DroneDown, Skill, Say, Robbed, Wake } kind; vec3 at, dir; int who; std::string text; };
+struct Event { enum Kind { Swing, Clash, Hit, Sever, Down, Death, Bolt, Deflect, Roll, Jump, Land, Push, Pull, Haste, Heal, Throw, Catch, Break, Lock, LockEnd, DroneDown, Skill, Say, Robbed, Wake, Growl, Raid, Dawn, JobDone, Broken } kind; vec3 at, dir; int who; std::string text; };
 
 inline float segments(vec3 a, vec3 b, vec3 c, vec3 d, vec3& mid) { // closest distance between two lines; mid is between them
     vec3 u = b - a, v = d - c, w = a - c; float A = dot(u, u), B = dot(u, v), C = dot(v, v), D = dot(u, w), E = dot(v, w), den = A * C - B * B;
@@ -105,7 +126,32 @@ inline float segments(vec3 a, vec3 b, vec3 c, vec3 d, vec3& mid) { // closest di
 class Game {
 public:
     std::vector<Fighter> f; std::vector<Bolt> bolts; std::vector<Thrown> thrown; std::vector<Drone> drones; std::vector<Event> events; std::vector<Block> blocks;
-    Rng rng{7}; int nextId = 1, me = 0, cats = 120, kills = 0; bool over = false, won = false, holdAll = false; float time = 0, lockMeter = 0, robbedWait = 0; float respawn[8] = {};
+    Rng rng{7}; int nextId = 1, me = 0, cats = 120, kills = 0, won = 0; bool over = false, command = false; float time = 0, lockMeter = 0, robbedWait = 0; float respawn[12] = {}; int cleared[12] = {};
+    float hour = 7, harsh = 1; int day = 1, goods[Goods] = {}; float glut[2][Goods] = {}; bool claimed = false; int built[Builds] = {}; float raidIn = 900, smash = 0, turretWait[3] = {}; std::vector<Job> jobs; // the world outside the fight
+    Paths paths; int pathBudget = 0;
+
+    bool night() const { return hour < 5.7f || hour > 20.3f; }
+    bool allWon() const { return (won & 15) == 15; }
+    int most() const { return 12 + 4 * built[House]; } // how many you can lead
+    int room() { return 10 * int(squad().size()); }
+    int load() const { int n = 0; for (int g : goods) n += g; return n; }
+    int price(int town, int g) const { // each town is short of different things, and it drifts from day to day
+        static const float base[] = {9, 20, 48, 32}, want[2][Goods] = {{0.6f, 1.35f, 1.4f, 0.8f}, {1.75f, 0.75f, 0.85f, 1.35f}}; Rng r{uint32_t(day * 31 + town * 7 + g * 101 + 5)}; r.f(); return std::max(1, int(base[g] * want[town][g] * r.range(0.82f, 1.2f) * (1 + clamp(glut[town][g], -0.5f, 0.6f)) + 0.5f));
+    }
+    int sellPrice(int town, int g) const { return std::max(1, price(town, g) * 9 / 10); }
+    bool buy(int town, int g) { int c = price(town, g); if (cats < c || load() >= room()) return false; cats -= c; goods[g]++; glut[town][g] += 0.012f; return true; }
+    bool sell(int town, int g) { if (goods[g] <= 0) return false; cats += sellPrice(town, g); goods[g]--; glut[town][g] -= 0.012f; return true; }
+    void newJobs() { jobs.erase(std::remove_if(jobs.begin(), jobs.end(), [](auto& j) { return !j.taken; }), jobs.end()); static const int pay[] = {14, 24, 48, 13, 22}; for (int i = 0; i < 4; i++) { Job j; j.prey = int(rng.next() % (day < 3 ? 2 : Preys)); if (i == 0) j.prey = Bandit; if (i == 1) j.prey = Hound; j.need = 3 + int(rng.next() % 5); j.pay = j.need * int(float(pay[j.prey]) * rng.range(0.85f, 1.25f)); jobs.push_back(j); } }
+    void credit(int prey) { for (auto& j : jobs) if (j.taken && j.prey == prey && j.have < j.need && ++j.have == j.need) say(Event::JobDone, player().pos, {}, 0, "Bounty done. Any sheriff will pay you"); }
+    void newDay() {
+        day++; for (auto& t : glut) for (float& g : t) g *= 0.55f; newJobs(); int w = 0, p = 0; if (claimed) { w = std::min(8 * built[Well], std::max(0, room() - load())); goods[Water] += w; p = std::min(3 * built[Workshop], std::max(0, room() - load())); goods[Parts_] += p; }
+        std::string s = "Day " + std::to_string(day); if (w) s += ". The well gave " + std::to_string(w) + " water"; if (p) s += (w ? " and the workshop " : ". The workshop made ") + std::to_string(p) + " parts"; say(Event::Dawn, player().pos, {}, 0, s);
+    }
+    void pass(float hours) { // time goes by while people rest near the leader
+        float to = hour + hours; while (to >= 24) { to -= 24; hour = 0; newDay(); } hour = to; vec3 at = player().pos; for (auto& k : f) if (k.team == Squad && !k.dead && length(k.pos - at) < 45) { for (int i = 0; i < Parts; i++) if (!k.lost[i] || k.metal[i]) k.hp[i] = std::min(100.f, std::max(k.hp[i], 5.f) + hours * 9); k.blood = std::min(100.f, k.blood + hours * 9); k.bleed = 0; k.guard = k.mind = 100; if (!k.up()) { k.go(Act::Recover, 0.5f); k.fall = 0; k.downFor = 0; } } raidIn = std::max(raidIn - hours * 60, 20.f); }
+    void travel(vec3 to) { vec3 at = player().pos; int n = 0; for (auto& k : f) if (k.team == Squad && !k.dead && length(k.pos - at) < 45) { float a = float(n) * 2.4f, r = 0.8f * std::sqrt(float(n)); n++; k.pos = to + vec3(std::sin(a) * r, 0, std::cos(a) * r); k.pos.y = ground(k.pos.x, k.pos.z); k.vel = {}; k.post = k.pos; k.path.clear(); k.order = Order::Follow; place(k); place(k); } }
+    void tell(Fighter& k, Order o, vec3 to = {}, int target = 0) { k.order = o; k.target = target; k.post = o == Order::Hold ? k.pos : to; k.path.clear(); k.repath = 0; k.pathTo = {1e6f, 0, 0}; }
+    bool ordered() { for (auto& k : f) if (k.team == Squad && !k.dead && k.id != me && k.order != Order::Follow) return true; return false; }
 
     Fighter* find(int id) { for (auto& k : f) if (k.id == id) return &k; return nullptr; }
     Fighter& player() { Fighter* p = find(me); return p ? *p : f[0]; }
@@ -117,8 +163,11 @@ public:
         for (int i = 0; i < 3; i++) { float a = 0.6f + float(i) * 2.1f; Fighter& g = person(Townsfolk, {std::sin(a) * 23, 0, -std::cos(a) * 23}, 42); g.name = "Guard"; g.color = {0.2f, 1, 0.45f}; g.armour = {0.45f, 0.36f, 0.24f}; g.grade = 2; }
         const char* jobs[] = {"Healer", "Smith", "Barkeep"}; const vec3 spots[] = {{-10, 0, 2.5f}, {10.5f, 0, 1}, {0.5f, 0, -9.5f}};
         for (int i = 0; i < 3; i++) { Fighter& n = person(Townsfolk, spots[i], 20); n.name = jobs[i]; n.npc = true; n.armed = false; n.armour = i == 0 ? vec3(0.8f, 0.8f, 0.75f) : i == 1 ? vec3(0.35f, 0.2f, 0.12f) : vec3(0.25f, 0.3f, 0.42f); n.yaw = std::atan2(-n.pos.x, n.pos.z - 4); }
+        const Place& m = places()[5]; for (int i = 0; i < 3; i++) { float a = 0.4f + float(i) * 2.1f; Fighter& g = person(Townsfolk, m.at + vec3(std::sin(a) * 22, 0, -std::cos(a) * 22), 46); g.name = "Guard"; g.color = {0.2f, 1, 0.45f}; g.armour = {0.3f, 0.38f, 0.42f}; g.grade = 2; g.suit = 2; g.helm = 3; }
+        const char* all[] = {"Healer", "Smith", "Barkeep", "Trader", "Sheriff"}; const vec3 home[] = {{-9, 0, -7}, {9, 0, -7}, {-10, 0, 6}, {10, 0, 6}, {0, 0, -11}};
+        for (int t = 0; t < 2; t++) for (int i = t ? 0 : 3; i < 5; i++) { vec3 at = t ? m.at + home[i] : i == 3 ? vec3(7.5f, 0, 9) : vec3(-8, 0, 9.5f); Fighter& n = person(Townsfolk, at, 20); n.name = all[i]; n.npc = true; n.armed = false; n.helm = i == 3 ? 4 : i == 4 ? 1 : 0; n.coat = i == 4 ? 2 : i == 3 ? 3 : 1; n.armour = i == 3 ? vec3(0.62f, 0.42f, 0.2f) : i == 4 ? vec3(0.2f, 0.17f, 0.15f) : i == 0 ? vec3(0.8f, 0.8f, 0.75f) : i == 1 ? vec3(0.35f, 0.2f, 0.12f) : vec3(0.25f, 0.3f, 0.42f); vec3 c = t ? m.at : vec3(0, 0, 4); n.yaw = std::atan2(c.x - at.x, at.z - c.z); }
         for (size_t i = 1; i < places().size(); i++) fill(int(i));
-        pack(2, 8, {45, 0, 40}, false); pack(2, 26, {-60, 0, 10}, true);
+        newJobs(); hounds(3, 9, {30, 0, -78}); pack(2, 8, {45, 0, 40}, false); pack(2, 26, {-60, 0, 10}, true);
     }
     Fighter& person(int team, vec3 at, float level) {
         static const char* names[] = {"Ruka", "Tam", "Oren", "Sable", "Hobb", "Mirel", "Kesh", "Dune", "Pike", "Vara", "Joss", "Ember", "Colt", "Nim", "Rook", "Isla"};
@@ -131,16 +180,20 @@ public:
     }
     Fighter& foe(int kind, vec3 at, float level) { // 0 bandit, 1 gunner, 2 Order
         Fighter& k = person(Hostile, at, level);
-        if (kind == 0) { k.name = "Dust bandit"; k.color = {1, 0.45f, 0.05f}; k.armour = vec3(0.36f, 0.26f, 0.17f) * rng.range(0.7f, 1.2f); k.cats = int(rng.range(12, 38)); }
-        if (kind == 1) { k.name = "Gunner"; k.gun = true; k.color = {1, 0.25f, 0.06f}; k.armour = {0.24f, 0.27f, 0.2f}; k.cats = int(rng.range(22, 50)); k.fire = rng.range(0.5f, 2); }
-        if (kind == 2) { k.name = "Order blade"; k.color = {1, 0.06f, 0.04f}; k.armour = {0.12f, 0.10f, 0.11f}; k.cats = int(rng.range(60, 120)); k.grade = 2; }
+        if (kind == 0) { k.name = "Dust bandit"; k.color = {1, 0.45f, 0.05f}; k.armour = vec3(0.36f, 0.26f, 0.17f) * rng.range(0.7f, 1.2f); k.cats = int(rng.range(12, 38)); k.helm = rng.f() < 0.5f ? 4 : rng.f() < 0.4f ? 1 : 0; k.coat = int(rng.next() % 3); k.suit = level > 16; }
+        if (kind == 1) { k.name = "Gunner"; k.gun = true; k.color = {1, 0.25f, 0.06f}; k.armour = {0.24f, 0.27f, 0.2f}; k.cats = int(rng.range(22, 50)); k.fire = rng.range(0.5f, 2); k.helm = rng.f() < 0.6f ? 1 : 3; k.suit = level > 14; }
+        if (kind == 2) { k.name = "Order blade"; k.color = {1, 0.06f, 0.04f}; k.armour = {0.12f, 0.10f, 0.11f}; k.cats = int(rng.range(60, 120)); k.grade = 2; k.suit = 2; k.helm = 3; k.coat = 2; }
         return k;
     }
+    Fighter& beast(vec3 at, float level) { Fighter& k = person(Hostile, at, level); k.name = "Dust hound"; k.beast = true; k.stance = 0; k.color = {1, 0.75f, 0.2f}; k.armour = vec3(0.42f, 0.27f, 0.16f) * rng.range(0.7f, 1.15f); k.cats = int(rng.range(6, 18)); k.scale = rng.range(0.9f, 1.12f); place(k); place(k); return k; }
+    void hounds(int n, float level, vec3 at) { for (int i = 0; i < n; i++) { Fighter& k = beast(at + vec3(float(i) * 1.7f, 0, float(i % 2) * 1.5f), level); k.home = Spot::Town; k.goal = at; } }
     void fill(int i) {
         const Place& p = places()[size_t(i)]; auto at = [&](float r) { float a = rng.range(0, 2 * PI); return p.at + vec3(std::sin(a) * r, 0, std::cos(a) * r); };
-        if (p.kind == Spot::Bandits) for (int n = 0; n < 5; n++) foe(0, at(rng.range(3, 9)), p.level).home = p.kind;
-        if (p.kind == Spot::Gunners) { for (int n = 0; n < 3; n++) foe(1, at(rng.range(4, 10)), p.level).home = p.kind; for (int n = 0; n < 2; n++) foe(0, at(5), p.level).home = p.kind; }
-        if (p.kind == Spot::Order) { for (int n = 0; n < 3; n++) foe(2, at(rng.range(6, 13)), p.level).home = p.kind; if (!won) { Fighter& c = foe(2, p.at, 52); c.name = "The Red Warden"; c.champion = true; c.scale = 1.2f; c.home = p.kind; c.cats = 600; c.grade = 4; c.stance = 2; } }
+        auto chief = [&](int b, Fighter& c, float scale, int cats_) { c.name = boss(b).name; c.boss = b; c.champion = true; c.scale = scale; c.home = p.kind; c.cats = cats_; c.suit = 3; };
+        bool again = cleared[i] > 0; if (p.kind == Spot::Bandits) { for (int n = 0; n < 5; n++) foe(0, at(rng.range(3, 9)), p.level + 3 * float(std::min(cleared[i], 5))).home = p.kind; if (again && !(won & 2)) { Fighter& c = foe(0, p.at + vec3(1.5f, 0, 1.5f), 27); chief(1, c, 1.28f, 260); c.stance = 2; c.grade = 2; c.helm = 2; c.color = {1, 0.3f, 0.02f}; } }
+        if (p.kind == Spot::Nest) { for (int n = 0; n < 6; n++) beast(at(rng.range(3, 10)), p.level).home = p.kind; if (again && !(won & 8)) { Fighter& c = beast(p.at, 38); chief(3, c, 2.1f, 340); c.armour = {0.5f, 0.45f, 0.42f}; } }
+        if (p.kind == Spot::Gunners) { for (int n = 0; n < 3; n++) foe(1, at(rng.range(4, 10)), p.level).home = p.kind; for (int n = 0; n < 2; n++) foe(0, at(5), p.level).home = p.kind; if (again && !(won & 4)) { Fighter& c = foe(1, p.at + vec3(2, 0, 3), 40); chief(2, c, 1.12f, 380); c.helm = 1; c.coat = 2; c.color = {0.9f, 0.2f, 1}; } }
+        if (p.kind == Spot::Order) { for (int n = 0; n < 3; n++) foe(2, at(rng.range(6, 13)), p.level).home = p.kind; if (!(won & 1)) { Fighter& c = foe(2, p.at, 52); chief(0, c, 1.2f, 600); c.grade = 4; c.stance = 2; c.helm = 2; c.coat = 3; c.hiltKind = 2; } }
         if (p.kind == Spot::Ruins) for (int n = 0; n < 4; n++) { Drone d; d.id = nextId++; d.home = at(rng.range(3, 12)); d.home.y = ground(d.home.x, d.home.z) + 2; d.pos = d.home; d.phase = rng.range(0, 6); drones.push_back(d); }
     }
     void pack(int n, float level, vec3 at, bool order) { for (int i = 0; i < n; i++) { Fighter& k = foe(order ? 2 : i == n - 1 && level > 10 ? 1 : 0, at + vec3(float(i) * 1.6f, 0, 0), level); k.home = Spot::Town; k.goal = at; } }
@@ -150,7 +203,7 @@ public:
     }
     void say(Event::Kind k, vec3 at, vec3 dir = {}, int who = 0, std::string s = "") { events.push_back({k, at, dir, who, std::move(s)}); }
 
-    void update(float dt, const Controls& player) { events.clear(); left_ += std::min(dt, 0.1f); Controls c = player; while (left_ >= Step) { left_ -= Step; step(c); c.attack = c.thrown = c.jump = c.roll = c.push = c.pull = c.haste = c.heal = false; } }
+    void update(float dt, const Controls& player) { events.clear(); left_ += std::min(dt, 0.4f); pathBudget = 2; if (paths.stale(blocks.size())) paths.block(blocks); Controls c = player; while (left_ >= Step) { left_ -= Step; step(c); c.attack = c.thrown = c.jump = c.roll = c.push = c.pull = c.haste = c.heal = false; } }
     void mash() { if (player().act == Act::Lock) lockMeter += 0.085f + player().skill[Strength] * 0.0008f; } // clicking during a blade lock
 
     // ----- shops
@@ -164,10 +217,18 @@ private:
     float left_ = 0; vec3 aim_{0, 0, -1};
 
     static void place(Fighter& k) {
-        k.oldHilt = k.hilt; k.oldTip = k.tip; float c = std::cos(k.pose.twist * 0.35f), s = std::sin(k.pose.twist * 0.35f); vec3 h = k.pose.hand;
+        k.oldHilt = k.hilt; k.oldTip = k.tip; if (k.beast) { float out = k.act == Act::Strike ? 0.35f * std::sin(PI * saturate(k.t / k.len)) : 0; k.hilt = k.world({0, 0.75f, 0.45f + out}); k.tip = k.world({0, 0.7f, 1.05f + out}); return; } // teeth
+        float c = std::cos(k.pose.twist * 0.35f), s = std::sin(k.pose.twist * 0.35f); vec3 h = k.pose.hand;
         h = {h.x * c + h.z * s * 0.5f, h.y, h.z * c - h.x * s * 0.5f}; k.hilt = k.world(h); k.tip = k.hilt + k.dir(k.pose.blade) * (BladeLen * k.scale);
     }
     Fighter* nearestFoe(const Fighter& m, float range) { Fighter* b = nullptr; float bd = range; for (auto& k : f) if (hostile(k.team, m.team) && k.up() && !k.npc) { float d = length(k.pos - m.pos); if (d < bd) bd = d, b = &k; } return b; }
+    vec3 steer(Fighter& m, vec3 to) { // the next point to walk towards
+        if (length(flat(to - m.pos)) < 4) { m.path.clear(); return to; } while (!m.path.empty() && length(flat(m.path.front() - m.pos)) < 1.1f) m.path.erase(m.path.begin());
+        bool same = length(flat(m.pathTo - to)) < 3; if ((!same || m.repath <= 0) && pathBudget > 0) { m.repath = rng.range(1.2f, 2); m.pathTo = to; if (paths.straight(m.pos, to)) m.path.clear(); else { pathBudget--; m.path = paths.find(m.pos, to); if (m.path.size() > 1) m.path.erase(m.path.begin()); m.repath = rng.range(3, 5); } }
+        return m.path.empty() ? to : m.path.front();
+    }
+    void scrap(Drone& d, vec3 dir) { d.dead = true; cats += 25; credit(Machine); say(Event::DroneDown, d.pos, dir, d.id); }
+    void world();
     void walk(Fighter& k, float h) { // over the ground, but not up cliffs or through walls
         vec3 n = k.pos + flat(k.vel) * h; float y0 = ground(k.pos.x, k.pos.z), y1 = ground(n.x, n.z), run = length(flat(n - k.pos));
         if (y1 - std::max(y0, k.pos.y) > run * 1.25f && y1 > k.pos.y + 0.02f) { // too steep: slide along it instead

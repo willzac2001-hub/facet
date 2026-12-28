@@ -15,6 +15,9 @@ struct Input {
     bool mouse[3] = {}, click[3] = {};
     bool rep[512] = {};                       // like `hit`, but also repeats while held (for typing)
     std::string typed;                        // characters entered this frame
+    // Controller (Xbox layout): buttons are GLFW_GAMEPAD_BUTTON_*, then 15 = left trigger, 16 = right trigger.
+    bool padOn = false, pad[17] = {}, padHit[17] = {}; float lx = 0, ly = 0, rx = 0, ry = 0;
+    std::string padName;
     float mx = 0, my = 0, dx = 0, dy = 0, wheel = 0;
     bool key(int k) const { return down[k]; }
     bool pressed(int k) const { return hit[k]; }
@@ -30,6 +33,7 @@ public:
     virtual bool ready() { return true; }                  // false while loading in the background
     virtual bool ownsInput() { return false; }             // true: no fly camera or tour, the demo uses the keys itself
     virtual bool showPanel() { return true; }              // false: no statistics panel (games draw their own)
+    virtual bool usesTab() { return false; }               // true: Tab goes to the demo instead of switching
     virtual bool usesEscape() { return false; }            // true: Escape goes to the demo instead of quitting
     virtual bool ownsScreen() { return false; }            // true: no panel or hotkeys either (the editor)
     virtual std::string help() { return ""; }
@@ -50,6 +54,7 @@ public:
     Environment env;
     float time = 0, dt = 0, moveSpeed = 12;
     bool showHud = true, touring = true;
+    void rumble(float strong, float weak, float seconds); // shakes the controller (Windows)
     bool captureMouse = false;              // hide the cursor and read input.dx, dy (for games)
     float contentScale = 1;                 // the monitor's text scaling, e.g. 1.5
     std::string root = ".";                 // folder holding shaders/, projects/ and demos/
@@ -68,6 +73,8 @@ public:
 private:
     void load(int index);
     void drawHud(float fps);
+    void readPad();
+    float rumbleLeft_ = 0;
     bool switch_ = false, quit_ = false, again_ = false;
     GLFWwindow* win_ = nullptr;
     std::unique_ptr<Demo> demo_;

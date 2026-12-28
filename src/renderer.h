@@ -35,6 +35,7 @@ struct Environment {
     vec3 waterColor{0.03f, 0.22f, 0.26f};
     float wetness = 0;
     float exposure = 1, bloom = 0.05f, saturation = 1.08f, vignette = 0.35f;
+    bool skyOverFrames = false; // for a moving sun: rebuild the sky a strip at a time instead of all at once
     float shadowDistance = 260;
     bool shadows = true;
     vec3 sunDir() const { float e = sunElevation * PI / 180, a = sunAzimuth * PI / 180; return {std::cos(e) * std::sin(a), std::sin(e), -std::cos(e) * std::cos(a)}; }
@@ -133,6 +134,7 @@ private:
     void freeTargets();
     void makeTargets();
     void bakeSky(const Environment& e);
+    void finishSky(int W);
     void cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelScale);
     void drawView(const View& v);
     void mark(const char* name);
@@ -154,7 +156,7 @@ private:
     std::vector<Instance> singles_, stream_;
     std::vector<PointLight> lights_;
     std::vector<float> text_, glow_;
-    std::string skyKey_;
+    std::string skyKey_, nextKey_; unsigned nextSky_ = 0; int bakeRow_ = -1, nextW_ = 0;
     vec4 sh_[9];
     mat4 shadowVP_[4];
     float shadowTexel_[4] = {};

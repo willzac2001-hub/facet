@@ -27,19 +27,26 @@ Demos: **wastes** (Dust and Blades, a game, see below), **swarm** (60,000 cubes 
 
 ## Dust and Blades
 
-An early version of a laser sword game set in an open desert. The fighting is classic third person sword and
-powers; the rest is a wasteland that doesn't treat you as special.
+A laser sword game set in an open desert. The fighting is classic third person sword and powers; the rest is a
+wasteland that doesn't treat you as special. Beat four warlords, or just get by.
 
 - **Swords:** hold left mouse to chain swings; the way you move picks the swing. You block by yourself when you
-  face an attacker and aren't swinging. X changes stance: Fast, Medium, or Strong, which breaks guards. Right
-  mouse throws the sword. If blades lock, click fast.
-- **Moving:** Space jumps, hold it to leap. Shift or Ctrl rolls through attacks.
-- **Powers:** E push, Q pull (takes guns away), R speed, C lightning, V heal.
-- **Wounds:** each body part is hurt separately. A bad leg makes you limp, a bad arm weakens your swing, and limbs
-  can be lost. Hold H to bandage. The healer in Last Well fixes people and the smith fits metal limbs.
-- **Losing:** you usually get knocked out and robbed rather than killed. You wake up tougher.
-- **Skills** go up by using them (K shows them). **Hire** people at the barkeep, press 1-6 to become any of them.
-- It saves by itself, in `dust-and-blades.save`.
+  face an attacker and aren't swinging or running. Blocking drains guard, and an empty guard means a stagger.
+  X changes stance: Fast, Medium, or Strong, which breaks guards. Right mouse throws the sword. If blades lock,
+  click fast. The menu has a page called How to fight.
+- **Moving and powers:** Space jumps, hold it to leap. Shift or Ctrl rolls. E push, Q pull (takes guns away),
+  R speed, C lightning, V heal.
+- **Command view (T):** the desert from above. Drag to select, right click to move or attack, Shift + right click
+  to go there fighting, F follow, G hold. Space stops time, + and - change its speed, Ctrl + number saves a group.
+  T or a double click makes you one person again.
+- **Wounds:** each body part is hurt separately. Hold H to bandage. Limbs can be lost, and smiths fit metal ones.
+- **Losing:** you usually get knocked out and robbed rather than killed. **Skills** go up by using them (K).
+- **Money:** bounties from sheriffs, trading between Last Well and Drybone, searching people you beat.
+- **People:** hire at the barkeep, and press 1-9 or N to become any of them.
+- **A base:** claim Broken Wells, build houses, wells, a yard, turrets and workshops, and defend it from raids.
+- **Controllers:** plug one in. RT swing, LT lightning, A jump, B roll, X use, Y stance, RB throw, hold LB for
+  powers, d-pad up for the command view. Everything can be changed in Options.
+- It saves by itself, in `dust-and-blades.save`. Options are in `dust-and-blades.settings`.
 
 Tip: one beginner against a whole bandit camp loses. Hire somebody first.
 

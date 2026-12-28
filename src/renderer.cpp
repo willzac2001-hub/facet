@@ -376,22 +376,33 @@ static vec3 sunTransmittance(vec3 s) { // same model as sky.glsl, for the light 
 }
 void Renderer::bakeSky(const Environment& e) {
     char key[512];
-    snprintf(key, sizeof key, "%d %g %g %g %g %g %g %g %g %g %g %g", int(e.sky), e.sunElevation, e.sunAzimuth, e.clouds, e.cloudSeed, e.skyBrightness, e.zenith.x, e.zenith.y, e.zenith.z, e.horizon.x, e.horizon.y, e.horizon.z);
-    if (skyKey_ == key) return;
-    skyKey_ = key;
+    snprintf(key, sizeof key, "%d %g %g %g %g %g %g %g %g %g %g %g", int(e.sky), e.skyOverFrames ? std::round(e.sunElevation) : e.sunElevation, e.skyOverFrames ? std::round(e.sunAzimuth) : e.sunAzimuth, e.clouds, e.cloudSeed, e.skyOverFrames ? std::round(e.skyBrightness * 80) / 80 : e.skyBrightness, e.zenith.x, e.zenith.y, e.zenith.z, e.horizon.x, e.horizon.y, e.horizon.z);
     int W = q_.skyWidth, H = W / 2;
-    if (!atmoTex_) atmoTex_ = makeTex(256, 256, GL_RGBA16F, true);
+    auto newSky = [&] { unsigned t = makeTex(W, H, GL_RGBA16F, true, 2); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); return t; };
+    auto air = [&] {
+        if (!atmoTex_) { atmoTex_ = makeTex(256, 256, GL_RGBA16F, true); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); }
+        glBindFramebuffer(GL_FRAMEBUFFER, skyFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, atmoTex_, 0); glViewport(0, 0, 256, 256); use("atmo"); fullscreen();
+    };
+    auto strips = [&](unsigned tex, int from, int to, int of) { // in strips, so slow GPUs never hit the driver's timeout
+        glBindFramebuffer(GL_FRAMEBUFFER, skyFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        glViewport(0, 0, W, H); use("sky"); bind(0, "tAtmo", atmoTex_); glUniform1i(cur_->at("uCloudSteps"), q_.cloudSteps); glEnable(GL_SCISSOR_TEST);
+        for (int i = from; i < to; i++) { glScissor(0, H * i / of, W, H * (i + 1) / of - H * i / of); fullscreen(); glFlush(); }
+        glDisable(GL_SCISSOR_TEST);
+    };
+    if (bakeRow_ >= 0 && (nextW_ != W || skyKey_.empty())) bakeRow_ = -1;
+    if (skyKey_ == key && bakeRow_ < 0) return;
+    if (e.skyOverFrames && !skyKey_.empty()) {
+        constexpr int Rows = 32;
+        if (bakeRow_ < 0) { if (nextSky_ && nextW_ != W) { glDeleteTextures(1, &nextSky_); nextSky_ = 0; } if (!nextSky_) nextSky_ = newSky(); nextW_ = W; nextKey_ = key; bakeRow_ = 0; air(); return; }
+        strips(nextSky_, bakeRow_, bakeRow_ + 1, Rows); if (++bakeRow_ < Rows) return;
+        std::swap(skyTex_, nextSky_); skyKey_ = nextKey_; bakeRow_ = -1; finishSky(W); return;
+    }
+    skyKey_ = key; bakeRow_ = -1;
     if (skyTex_) glDeleteTextures(1, &skyTex_);
-    skyTex_ = makeTex(W, H, GL_RGBA16F, true, 2);
-    for (unsigned t : {atmoTex_, skyTex_}) { glBindTexture(GL_TEXTURE_2D, t); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); }
-    glBindFramebuffer(GL_FRAMEBUFFER, skyFbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, atmoTex_, 0);
-    glViewport(0, 0, 256, 256); use("atmo"); fullscreen();
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, skyTex_, 0);
-    glViewport(0, 0, W, H); use("sky"); bind(0, "tAtmo", atmoTex_); glUniform1i(cur_->at("uCloudSteps"), q_.cloudSteps);
-    glEnable(GL_SCISSOR_TEST); // in strips, so slow GPUs never hit the driver's timeout
-    for (int i = 0; i < 16; i++) { glScissor(0, H * i / 16, W, H * (i + 1) / 16 - H * i / 16); fullscreen(); glFlush(); }
-    glDisable(GL_SCISSOR_TEST);
+    skyTex_ = newSky(); air(); strips(skyTex_, 0, 16, 16); finishSky(W);
+}
+void Renderer::finishSky(int W) {
+    int H = W / 2;
     glBindTexture(GL_TEXTURE_2D, skyTex_); glGenerateMipmap(GL_TEXTURE_2D);
     // Project a tiny mip onto spherical harmonics: smooth ambient light in 9 numbers.
     int lv = 0; while ((W >> lv) > 64) lv++;
