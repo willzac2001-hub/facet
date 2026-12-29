@@ -7,9 +7,9 @@
 #include <map>
 #include <sstream>
 namespace wastes {
-enum Action { Forward, Backward, Left, Right, Slash, ThrowIt, Jump, Roll, StanceKey, PushIt, PullIt, Speed, Lightning, Heal, Bandage, Use, Orders, Command, MapKey, SkillsKey, NextOne, PauseKey, Actions };
-inline const char* actionName(int a) { static const char* n[] = {"Forward", "Back", "Left", "Right", "Swing", "Throw sword", "Jump, hold to leap", "Roll", "Change stance", "Push", "Pull", "Speed", "Lightning", "Heal", "Bandage", "Talk, search, use", "Squad wait or follow", "Command view", "Map", "Skills", "Next person", "Pause"}; return n[a]; }
-inline const char* actionId(int a) { static const char* n[] = {"forward", "back", "left", "right", "swing", "throw", "jump", "roll", "stance", "push", "pull", "speed", "lightning", "heal", "bandage", "use", "orders", "command", "map", "skills", "next", "pause"}; return n[a]; }
+enum Action { Forward, Backward, Left, Right, Slash, ThrowIt, Jump, Roll, StanceKey, PushIt, PullIt, Speed, Lightning, Heal, Bandage, Use, Orders, Command, MapKey, SkillsKey, NextOne, PauseKey, SneakKey, BuildKey, Actions };
+inline const char* actionName(int a) { static const char* n[] = {"Forward", "Back", "Left", "Right", "Swing", "Throw sword", "Jump, hold to leap", "Roll", "Change stance", "Push", "Pull", "Speed", "Lightning", "Heal", "Bandage", "Talk, search, use", "Squad wait or follow", "Command view", "Map", "Skills", "Next person", "Pause", "Sneak", "Build"}; return n[a]; }
+inline const char* actionId(int a) { static const char* n[] = {"forward", "back", "left", "right", "swing", "throw", "jump", "roll", "stance", "push", "pull", "speed", "lightning", "heal", "bandage", "use", "orders", "command", "map", "skills", "next", "pause", "sneak", "build"}; return n[a]; }
 // A key is its GLFW code; mouse buttons are 1000-1002, the wheel is 1010 (up) and 1011 (down).
 // A controller button is 0-16 (see engine.h); add 32 for "while holding LB".
 constexpr int LB = 4, WithLB = 32;
@@ -26,20 +26,21 @@ inline std::string padName(int b) { static const char* n[] = {"A", "B", "X", "Y"
 struct Settings {
     float volume[7] = {0.7f, 0.9f, 0.9f, 0.9f, 0.8f, 0.55f, 0.6f}; // everything, then one for each audio channel
     float mouseX = 1, mouseY = 1, padX = 1, padY = 1, dead = 0.16f, aimHelp = 0.5f, vibrate = 1, shake = 1, flashes = 1, fov = 62, camera = 3.1f, textSize = 1, bright = 1, panSpeed = 1;
-    int invertMouse = 0, invertPad = 0, difficulty = 1, names = 1, edgeScroll = 1, tips = 1, quality = -1;
+    int invertMouse = 0, invertPad = 0, difficulty = 1, names = 1, edgeScroll = 1, tips = 1, quality = -1, hunger = 1;
     int keys[Actions], pads[Actions];
     Settings() { defaults(); }
     void defaults() {
-        const int k[] = {GLFW_KEY_W, GLFW_KEY_S, GLFW_KEY_A, GLFW_KEY_D, 1000, 1001, GLFW_KEY_SPACE, GLFW_KEY_LEFT_SHIFT, GLFW_KEY_X, GLFW_KEY_E, GLFW_KEY_Q, GLFW_KEY_R, GLFW_KEY_C, GLFW_KEY_V, GLFW_KEY_H, GLFW_KEY_F, GLFW_KEY_G, GLFW_KEY_T, GLFW_KEY_M, GLFW_KEY_K, GLFW_KEY_N, GLFW_KEY_ESCAPE};
-        const int p[] = {-1, -1, -1, -1, 16, 5, 0, 1, 3, WithLB | 0, WithLB | 1, WithLB | 3, 15, WithLB | 2, 13, 2, 14, 11, 6, WithLB | 6, 12, 7}; std::copy(std::begin(k), std::end(k), keys); std::copy(std::begin(p), std::end(p), pads);
+        const int k[] = {GLFW_KEY_W, GLFW_KEY_S, GLFW_KEY_A, GLFW_KEY_D, 1000, 1001, GLFW_KEY_SPACE, GLFW_KEY_LEFT_SHIFT, GLFW_KEY_X, GLFW_KEY_E, GLFW_KEY_Q, GLFW_KEY_R, GLFW_KEY_C, GLFW_KEY_V, GLFW_KEY_H, GLFW_KEY_F, GLFW_KEY_G, GLFW_KEY_T, GLFW_KEY_M, GLFW_KEY_K, GLFW_KEY_N, GLFW_KEY_ESCAPE, GLFW_KEY_Z, GLFW_KEY_B};
+        const int p[] = {-1, -1, -1, -1, 16, 5, 0, 1, 3, WithLB | 0, WithLB | 1, WithLB | 3, 15, WithLB | 2, 13, 2, 14, 11, 6, WithLB | 6, 12, 7, 9, WithLB | 9}; std::copy(std::begin(k), std::end(k), keys); std::copy(std::begin(p), std::end(p), pads);
     }
     template <class F> void each(F f) { // every plain setting with its name and limits
         static const char* v[] = {"volume", "volume-swords", "volume-hits", "volume-powers", "volume-world", "volume-music", "volume-interface"}; for (int i = 0; i < 7; i++) f(v[i], volume[i], 0.f, 1.f);
         f("mouse-x", mouseX, 0.1f, 4.f); f("mouse-y", mouseY, 0.1f, 4.f); f("pad-x", padX, 0.1f, 4.f); f("pad-y", padY, 0.1f, 4.f); f("dead-zone", dead, 0.02f, 0.5f); f("aim-help", aimHelp, 0.f, 1.f); f("vibration", vibrate, 0.f, 1.f); f("shake", shake, 0.f, 1.5f); f("flashes", flashes, 0.f, 1.f); f("view-angle", fov, 45.f, 100.f); f("camera-distance", camera, 2.f, 6.f); f("text-size", textSize, 0.7f, 1.6f); f("brightness", bright, 0.6f, 1.8f); f("pan-speed", panSpeed, 0.3f, 3.f);
-        f("invert-mouse", invertMouse, 0, 1); f("invert-pad", invertPad, 0, 1); f("difficulty", difficulty, 0, 2); f("names", names, 0, 1); f("edge-scroll", edgeScroll, 0, 1); f("tips", tips, 0, 1); f("quality", quality, -1, 3);
+        f("invert-mouse", invertMouse, 0, 1); f("invert-pad", invertPad, 0, 1); f("difficulty", difficulty, 0, 2); f("names", names, 0, 1); f("edge-scroll", edgeScroll, 0, 1); f("tips", tips, 0, 1); f("hunger", hunger, 0, 1); f("quality", quality, -1, 3);
     }
     void save(const std::string& path) { std::ofstream o(path); each([&](const char* n, auto& v, auto, auto) { o << n << ' ' << v << '\n'; }); for (int i = 0; i < Actions; i++) o << "key-" << actionId(i) << ' ' << keys[i] << "\npad-" << actionId(i) << ' ' << pads[i] << '\n'; }
-    void load(const std::string& path) {
+    void load(const std::string& path) { read(path); for (int a : {SneakKey, BuildKey}) for (int i = 0; i < SneakKey; i++) { if (keys[i] == keys[a]) keys[a] = a == SneakKey ? GLFW_KEY_J : GLFW_KEY_O; if (pads[i] == pads[a]) pads[a] = -1; } } // keys that older versions didn't have
+    void read(const std::string& path) {
         std::ifstream f(path); std::string line, n; double x; while (std::getline(f, line)) { // bad or unknown lines are skipped
             std::istringstream l(line); if (!(l >> n >> x) || !std::isfinite(x)) continue; each([&](const char* m, auto& v, auto lo, auto hi) { if (n == m) v = decltype(lo)(std::clamp(x, double(lo), double(hi))); });
             for (int i = 0; i < Actions; i++) { int c = int(std::clamp(x, -1.0, 2000.0)); if (n == std::string("key-") + actionId(i) && ((c >= 0 && c < 512) || (c >= 1000 && c <= 1002) || c == 1010 || c == 1011)) keys[i] = c; if (n == std::string("pad-") + actionId(i) && c < 64 && (c < 0 || (c & 31) <= 16)) pads[i] = c; }

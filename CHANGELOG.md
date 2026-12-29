@@ -1,5 +1,16 @@
 # Changes
 
+## 0.5.0
+Dust and Blades gets a lot more survival:
+- Build almost anywhere: houses, farms, wells, workshops, storehouses, turrets, walls and gates
+- Jobs: mine, farm, build, craft or train. People keep at it until you say otherwise, and get better at it
+- Hunger. Buy food or grow it (it can be turned off in Options)
+- Sneak, knock guards out from behind, carry people, and hand bandits to a sheriff
+- Slavers who cage people they beat. Pick the lock, or free their prisoners and recruit them
+- Raiders ask for tribute first. Pay for peace, or refuse and defend your walls
+- Caravans between the towns, pack bulls, sandstorms, and four kinds of weapon
+- Saves and bases from 0.4 still work
+
 ## 0.4.0
 - Dust and Blades: a command view from above. Select people, order them about, stop time, then be one person again
 - Options: separate volumes, sensitivity, difficulty, picture, shake and flashes, and every key can be changed

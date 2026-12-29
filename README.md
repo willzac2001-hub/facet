@@ -43,7 +43,15 @@ wasteland that doesn't treat you as special. Beat four warlords, or just get by.
 - **Losing:** you usually get knocked out and robbed rather than killed. **Skills** go up by using them (K).
 - **Money:** bounties from sheriffs, trading between Last Well and Drybone, searching people you beat.
 - **People:** hire at the barkeep, and press 1-9 or N to become any of them.
-- **A base:** claim Broken Wells, build houses, wells, a yard, turrets and workshops, and defend it from raids.
+- **Building (B):** almost anywhere, from stone and iron. Click to place, wheel to turn. Walls join end to end, and
+  raiders have to break through them. The people you have selected do the building.
+- **Work:** in the command view, right click a rock, farm, well, workshop or yard and the people you selected work
+  there until you say otherwise. As one person, F does the same. Labour goes up with practice.
+- **Food:** people eat about once a day. Buy food, or have somebody tend a farm. Options can turn hunger off.
+- **Sneaking (Z):** guards see you from much closer in front than behind. F from behind knocks them out quietly. F
+  again carries them, and sheriffs pay for people you bring in.
+- **Slavers:** they cage people they beat. Hold F to pick the lock while nobody looks, or have a friend break it.
+- **Tribute:** once you have a base, gangs ask for money. Pay for three days of peace, or fight.
 - **Controllers:** plug one in. RT swing, LT lightning, A jump, B roll, X use, Y stance, RB throw, hold LB for
   powers, d-pad up for the command view. Everything can be changed in Options.
 - It saves by itself, in `dust-and-blades.save`. Options are in `dust-and-blades.settings`.

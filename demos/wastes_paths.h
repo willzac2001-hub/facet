@@ -7,7 +7,7 @@ public:
     static constexpr int N = 350; static constexpr float C = 1.5f; // a square of N x N cells, C metres each
     void block(const std::vector<Block>& blocks) {
         heights(); solid_.assign(size_t(N) * N, 0);
-        for (auto& b : blocks) { float r = b.r + 0.35f; int n = int(r / C) + 1, x = cx(b.at.x), z = cx(b.at.z); for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) if (in(x + i, z + j) && length(pos(x + i) - b.at.x, pos(z + j) - b.at.z) < r) solid_[id(x + i, z + j)] = 1; }
+        for (auto& b : blocks) { if (b.gate) continue; float r = b.r + 0.35f; int n = int(r / C) + 1, x = cx(b.at.x), z = cx(b.at.z); for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) if (in(x + i, z + j) && length(pos(x + i) - b.at.x, pos(z + j) - b.at.z) < r) solid_[id(x + i, z + j)] = 1; }
         made_ = blocks.size() + 1;
     }
     bool stale(size_t blocks) const { return made_ != blocks + 1; }
@@ -15,6 +15,7 @@ public:
         vec3 d = flat(b - a); float l = length(d); int n = std::max(1, int(l / 0.75f)), last = cell(a); if (last < 0 || cell(b) < 0) return true;
         for (int i = 1; i <= n; i++) { int c = cell(a + d * (float(i) / float(n))); if (c == last) continue; if (c < 0 || !step(last, c)) return false; last = c; } return true;
     }
+    bool reach(vec3 a, vec3 b) { auto p = find(a, b); return !p.empty() && length(flat(p.back() - b)) < 6; }
     std::vector<vec3> find(vec3 a, vec3 b) { // A*: the shortest walk, or as near as it is possible to get
         std::vector<vec3> out; int s = cell(a), e = cell(b); if (s < 0 || e < 0) return out;
         cost_.assign(size_t(N) * N, 1e9f); from_.assign(size_t(N) * N, -1); using Q = std::pair<float, int>; std::priority_queue<Q, std::vector<Q>, std::greater<Q>> open;
