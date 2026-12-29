@@ -10,6 +10,9 @@ layout(location = 6) in vec4 iR2;
 layout(location = 7) in vec4 iTint;
 layout(location = 8) in float iPhase;
 uniform mat4 uPassVP;
+#ifdef FADE
+flat out float vFade;
+#endif
 #ifdef WIRE
 #define OUT(x) g##x
 #else
@@ -20,10 +23,13 @@ void main() {
     vec4 l = vec4(aPos, 1);
     vec3 w = vec3(dot(iR0, l), dot(iR1, l), dot(iR2, l));
     if (aColor.a > 0.0) { // wind
-        float t = uCam.w * 1.6 + iPhase * 6.28 + dot(w.xz, vec2(0.11, 0.07));
+        float t = uCam.w * 1.6 + fract(iPhase) * 6.28 + dot(w.xz, vec2(0.11, 0.07));
         w.xz += (vec2(sin(t), cos(t * 0.8)) * 0.6 + sin(t * 2.7) * 0.2) * aColor.a * 0.55;
     }
     gl_Position = uPassVP * vec4(w, 1);
+#ifdef FADE
+    vFade = floor(iPhase);
+#endif
 #ifndef DEPTH_ONLY
     vec3 n = aNormal.xyz;
     OUT(World) = w; OUT(Local) = aPos;
@@ -51,12 +57,19 @@ void main() {
 void main() {}
 #else
 in vec3 vWorld; in vec3 vLocal; in vec3 vNormal; in vec4 vColor; in vec4 vMat;
+#ifdef FADE
+flat in float vFade;
+#endif
 #ifdef WIRE
 noperspective in vec3 vBary;
 #endif
 layout(location = 0) out vec4 oA; layout(location = 1) out vec4 oB;
 float bump(vec3 p) { return vnoise(p) * 0.6 + vnoise(p * 2.7) * 0.3 + vnoise(p * 7.1) * 0.13; }
 void main() {
+#ifdef FADE // one level of detail dissolves into the next: 1..31 keeps that share of the pixels, 33..63 keeps the others
+    float f = mod(vFade, 32.0) / 32.0, d = dither(gl_FragCoord.xy);
+    if (vFade > 32.0 ? d < f : vFade > 0.0 && d >= f) discard;
+#endif
     vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal), albedo = vColor.rgb;
     float rough = vMat.r, dist = length(vWorld - uCam.xyz);
     if (vMat.a > 0.0) { // procedural detail, faded out before it turns into shimmer

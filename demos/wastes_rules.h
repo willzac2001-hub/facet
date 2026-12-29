@@ -28,9 +28,10 @@ inline Controls Game::think(Fighter& m) {
     }
     if (!foe) {
         if (m.raider) { Site* s = nearSite(m.pos); if (!s) { m.raider = false; return c; } vec3 q = flat(s->at - m.pos); float reach = plan(s->kind).r + 1.2f; if (length(q) > reach) walkTo(s->at, reach - 0.3f, 0.9f); else { c.face = std::atan2(q.x, -q.z); c.turn = true; c.attack = !m.gun && m.wait <= 0; if (c.attack) m.wait = 0.9f; s->hp -= 3.6f * Step; } return c; }
-        if (m.route) { vec3 to = places()[m.route == 1 ? 0 : 5].at + vec3(3, 0, 15); if (length(flat(to - m.pos)) < 6) { if ((m.toil += Step) > 40) { m.toil = 0; m.route = 3 - m.route; } return c; } walkTo(to + vec3(float(m.id % 3) - 1, 0, float(m.id % 4)) * 1.4f, 3, 0.48f); return c; }
+        if (m.hunter || m.siege) { if (m.hunter) m.goal = player().pos; if (length(flat(m.goal - m.pos)) > 4) walkTo(m.goal, 3, 0.95f); return c; }
+        if (m.route) { int t = clamp(float(m.route - 1), 0, Towns - 1); const Place& tp = places()[size_t(townPlace(t))]; vec3 to = tp.at + vec3(3, 0, tp.r - 9); if (length(flat(to - m.pos)) < 6) { if ((m.toil += Step) > 40) { m.toil = 0; int next = (t + 1 + (m.caravanTurn++ % (Towns - 1))) % Towns; if (auto q = cargo.find(m.id); q != cargo.end()) { stock[t][q->second.good] += float(q->second.n); loadUp(m.id, t, next); } m.route = next + 1; } return c; } walkTo(to + vec3(float(m.id % 3) - 1, 0, float(m.id % 4)) * 1.4f, 3, 0.48f); return c; }
         if (m.team == Hostile && m.home == Spot::Town) { // roaming packs head from place to place
-            if (length(flat(m.goal - m.pos)) < 5 || m.think <= 0) { m.think = rng.range(25, 50); float a = rng.range(0, 2 * PI), r = rng.range(40, 165); m.goal = {std::sin(a) * r, 0, std::cos(a) * r}; for (auto& k : f) if (k.team == Hostile && k.home == Spot::Town && k.beast == m.beast && !k.raider && length(k.pos - m.pos) < 14) k.goal = m.goal + vec3(rng.range(-2, 2), 0, rng.range(-2, 2)), k.think = m.think; }
+            if (length(flat(m.goal - m.pos)) < 5 || m.think <= 0) { m.think = rng.range(25, 50); float a = rng.range(0, 2 * PI), r = rng.range(20, 130); vec3 mid = anySquad(); m.goal = mid + vec3(std::sin(a) * r, 0, std::cos(a) * r); if (length(m.goal) > WorldR - 70) m.goal = m.goal * 0.8f; for (auto& k : f) if (k.team == Hostile && k.home == Spot::Town && k.beast == m.beast && !k.raider && !k.siege && !k.hunter && length(k.pos - m.pos) < 14) k.goal = m.goal + vec3(rng.range(-2, 2), 0, rng.range(-2, 2)), k.think = m.think; }
             walkTo(m.goal, 2, 0.5f);
         } else { if (m.think <= 0) { m.think = rng.range(4, 10); m.goal = m.post + vec3(rng.range(-3, 3), 0, rng.range(-3, 3)); } walkTo(m.goal, 0.8f, 0.4f); }
         if (m.bleed > 0.2f) c.aid = true;
@@ -46,10 +47,10 @@ inline Controls Game::think(Fighter& m) {
         return c;
     }
     int busy = 0; for (auto& k : f) busy += &k != &m && k.team == m.team && k.swinging() && length(k.pos - foe->pos) < 3.5f; // a crowd takes turns, mostly
-    bool turn = m.wait <= 0 && busy < (m.team == Hostile ? 2 + (m.id % 2) : 3); float ideal = turn ? 1.5f : 2.7f + 0.4f * float(m.id % 3);
+    bool turn = m.wait <= 0 && busy < (m.team == Hostile ? 2 + (m.id % 2) : 3); float ideal = m.swinging() ? 1.1f : turn ? 1.45f : 2.7f + 0.4f * float(m.id % 3);
     c.move += to * clamp((d - ideal) * 1.6f, -0.8f, 1.2f) + side * (m.strafe * (d < 4.5f ? 0.45f : 0.1f));
     if (foe->swinging() && d < 3 && m.seen != foe->attackId * 1000 + foe->id) { m.seen = foe->attackId * 1000 + foe->id; if (!m.beast && rng.f() < 0.05f + 0.14f * skill) { c.roll = true; c.move = side * m.strafe - to * 0.5f; } }
-    if (turn && d < 2.1f) { c.attack = true; c.swing = int(rng.next() % 5); if (m.act == Act::Free) m.chain = 1 + int(rng.f() * (1.3f + 2.5f * skill)); if (--m.chain <= 0) m.wait = rng.range(0.4f, 1.3f) * (1.4f - 0.7f * skill); }
+    if (turn && d < 1.55f + 0.42f * weapon(m.weapon).len * m.scale) { c.attack = true; c.swing = int(rng.next() % 5); if (m.act == Act::Free) m.chain = 1 + int(rng.f() * (1.3f + 2.5f * skill)); if (--m.chain <= 0) m.wait = rng.range(0.4f, 1.3f) * (1.4f - 0.7f * skill); }
     if (m.act == Act::Strike && m.chain > 0) { c.attack = true; c.swing = m.move == 0 ? 1 : m.move == 1 ? 0 : int(rng.next() % 5); if (!m.queued) m.chain--; if (m.chain <= 0) m.wait = rng.range(0.4f, 1.2f) * (1.4f - 0.7f * skill); }
     if (!m.beast && m.skill[Mind] > 24 && m.mind > 45 && rng.f() < 0.002f) { if (d > 4 && d < 10) (m.team == Squad ? c.pull : c.pull) = true; else if (d < 5) c.push = true; } // trained minds use powers too
     if (m.champion && !m.beast && d > 6 && d < 13 && rng.f() < 0.004f) c.thrown = true;
@@ -69,7 +70,7 @@ inline void Game::act(Fighter& k, const Controls& c, float h) {
     if (c.work && k.act == Act::Free && !k.carrying) toil(k, h);
     // ----- wounds
     k.blood -= k.bleed * h; k.bleed *= std::exp(-h * 0.045f); if (k.bleed < 0.02f) { k.bleed = 0; if (k.fed > 0) k.blood = std::min(100.f, k.blood + 0.5f * h); }
-    float knit = k.fed <= 0 ? 0 : (k.lastHurt > 8 ? 0.35f : 0.05f) * (1 + k.skill[Toughness] / 50); for (int i = 0; i < Parts; i++) if (!k.lost[i] && k.hp[i] < 100) k.hp[i] = std::min(100.f, k.hp[i] + knit * h);
+    float knit = k.fed <= 0 ? 0 : k.race == 3 ? 0.04f : (k.lastHurt > 8 ? 0.35f : 0.05f) * (1 + k.skill[Toughness] / 50); for (int i = 0; i < Parts; i++) if (!k.lost[i] && k.hp[i] < 100) k.hp[i] = std::min(100.f, k.hp[i] + knit * h);
     if (k.blood <= 0 && !k.dead) { k.dead = true; if (k.act != Act::Down) down(k, k.fwd()); say(Event::Death, k.chest(), {}, k.id, k.name); }
     if (k.act == Act::Down) {
         k.fall = std::min(1.f, k.fall + h * (0.8f + k.fall * 4)); k.vel.x *= 0.96f; k.vel.z *= 0.96f; walk(k, h); place(k); if (k.dead) return;
@@ -78,7 +79,7 @@ inline void Game::act(Fighter& k, const Controls& c, float h) {
         return;
     }
     if (k.fall > 0) k.fall = std::max(0.f, k.fall - h * 1.6f);
-    if (k.rest <= 0) k.guard = std::min(100.f, k.guard + (22 + k.skill[Defence] * 0.2f) * h);
+    if (k.rest <= 0) k.guard = std::min(100.f, k.guard + (17 + k.skill[Defence] * 0.18f) * h);
     k.mind = std::min(100.f, k.mind + (5.5f + k.skill[Mind] * 0.07f) * h);
     bool free = k.act == Act::Free, can = free || k.act == Act::Recover;
     if (free && !c.aid) powers(k, c, h);
@@ -94,7 +95,7 @@ inline void Game::act(Fighter& k, const Controls& c, float h) {
     else if (k.armed && !k.gun && !k.carrying && (free || (k.act == Act::Recover && k.t > 0.05f)) && (c.attack || k.queued)) begin(k, c.attack && c.swing >= 0 ? c.swing : k.combo);
     if (k.air && c.jumpHeld && k.vel.y > 0 && k.airTime < 0.38f && k.mind > 1) { k.vel.y += 21 * h; k.mind -= 26 * h; } // hold jump to leap
     // ----- move
-    vec3 want = flat(c.move); float wl = length(want), pace = 4.4f * (k.beast ? 1.22f : 1 - 0.012f * float(k.suit)) * (0.9f + k.skill[Athletics] * 0.004f) * k.legs() * (k.sneak ? 0.56f : 1) * (k.carrying ? 0.72f : 1) * (k.fed <= 0 ? 0.82f : 1) * (k.bull ? 0.85f : 1) * (k.haste > 0 ? 1.55f : 1) * (k.act == Act::Windup ? 0.7f : k.act == Act::Recover ? 0.6f : c.aid ? 0.2f : 1); if (wl > 1.5f) want = want * (1.5f / wl);
+    vec3 want = flat(c.move); float wl = length(want), pace = 4.4f * (k.beast ? 1.22f : 1 - 0.012f * float(k.suit)) * (0.9f + k.skill[Athletics] * 0.004f) * k.legs() * (k.sneak ? 0.56f : 1) * (k.carrying ? 0.72f : 1) * (k.fed <= 0 ? 0.82f : 1) * (k.bull ? 0.85f : race(k.race).speed) * (k.haste > 0 ? 1.55f : 1) * (k.act == Act::Windup ? 0.7f : k.act == Act::Recover ? 0.6f : c.aid ? 0.2f : 1); if (wl > 1.5f) want = want * (1.5f / wl);
     if (k.act == Act::Strike) { want = want * 0.5f + k.fwd() * 0.55f; pace = 4.2f; for (auto& e : f) if (hostile(e.team, k.team) && e.up() && length(e.pos - k.pos) < 1.0f * k.scale) want = want * 0.2f; }
     if (k.act == Act::Stagger || k.act == Act::Recoil || k.act == Act::Lock) want = {};
     float vy = k.vel.y;
@@ -150,16 +151,17 @@ inline void Game::powers(Fighter& k, const Controls& c, float h) {
 // ===== getting hurt ==========================================================
 inline void Game::down(Fighter& k, vec3 dir) {
     k.fallDir = dot(k.fwd(), dir) < 0 ? 1.f : -1.f; k.go(Act::Down, 1); k.downFor = 0; k.queued = false; k.fall = std::max(k.fall, 0.01f); say(Event::Down, k.chest(), dir, k.id, k.name);
+    if (k.team == Hostile && k.side != 2) { like(k.side, k.champion ? -12.f : -0.55f); like(2, k.champion ? 12.f : 0.25f); } if (k.champion && k.team == Hostile && k.boss >= 0) tellNews(std::string(boss(k.boss).name) + " has been beaten");
     if (k.team == Hostile) { kills++; if (k.champion) { won |= 1 << k.boss; say(Event::Say, k.chest(), {}, k.id, k.name + " has fallen"); } credit(k.beast ? Hound : k.side == 3 ? Slaver : k.side == 1 ? OrderBlade : k.gun || k.boss == 2 ? Gunner : Bandit); }
 }
 inline void Game::hurt(Fighter& k, float dmg, vec3 dir, vec3 at, Fighter* by, bool blade) {
-    if (k.invulnerable > 0 || !k.up() || k.npc || k.caged) return; if (by && by->team == Squad && k.team == Hostile && k.side < 2 && truce[k.side] > 0) { truce[k.side] = 0; say(Event::Say, {}, {}, 0, "You broke the peace"); }
+    if (k.invulnerable > 0 || !k.up() || k.npc || k.caged) return; if (by && by->team == Squad && k.team == Hostile && peace(k.side)) { if (k.side < 2) truce[k.side] = 0; rep[k.side] = std::min(rep[k.side], 0.f) - 25; say(Event::Say, {}, {}, 0, "You broke the peace"); }
     float y = (at.y - k.pos.y) / k.scale, side = dot(at - k.pos, k.right()); int p = y > 1.5f ? Head : y > 1.08f ? (std::fabs(side) > 0.15f ? (side < 0 ? ArmL : ArmR) : Chest) : y > 0.8f ? (std::fabs(side) > 0.2f ? (side < 0 ? ArmL : ArmR) : Belly) : side < 0 ? LegL : LegR;
     if (k.beast) p = rng.f() < 0.3f ? Head : Chest;
     else if (blade && rng.f() < 0.35f) p = int(rng.next() % Parts);
     if (k.lost[p] && !k.metal[p]) p = Chest;
-    dmg /= (1 + k.skill[Toughness] / 55) * (1 + 0.17f * float(k.suit)); if (k.team == Squad) dmg *= harsh; if (k.beast) dmg *= 1.25f / k.scale; if (k.metal[p]) dmg *= 0.55f; if (p == Head) dmg *= 1.15f; if (p >= ArmL) dmg *= 1.7f;
-    k.hp[p] -= dmg; k.lastHurt = 0; if (!k.metal[p]) k.bleed = std::min(4.5f, k.bleed + dmg * (blade ? 0.018f : 0.007f)); learn(k, Toughness, dmg * 0.045f);
+    dmg *= race(k.race).hurt; dmg /= (1 + k.skill[Toughness] / 55) * (1 + 0.17f * float(k.suit)); if (k.team == Squad) dmg *= harsh * 0.74f; if (k.beast) dmg *= 1.25f / k.scale; if (k.metal[p]) dmg *= 0.55f; if (p == Head) dmg *= 1.15f; if (p >= ArmL) dmg *= 1.7f;
+    k.hp[p] -= dmg; k.lastHurt = 0; if (!k.metal[p]) k.bleed = std::min(4.5f, k.bleed + dmg * (blade ? 0.018f : 0.007f) * race(k.race).blood); learn(k, Toughness, dmg * 0.045f);
     if (blade) {
         k.flash = 1; k.vel = flat(dir) * 3.6f; k.queued = false; say(Event::Hit, at, dir, k.id, partName(p)); if (k.act == Act::Lock) if (Fighter* o = find(k.lockId)) o->go(Act::Free, 1);
         if (p >= ArmL && !k.lost[p] && k.hp[p] < 0 && dmg > 9 && rng.f() < 0.55f) { k.lost[p] = true; k.metal[p] = false; k.bleed += 1.2f; say(Event::Sever, at, dir, k.id, partName(p)); if (p == ArmR && k.gun) k.gun = false; }
@@ -185,10 +187,11 @@ inline void Game::swords() {
             if (blades && b.act == Act::Strike) {
                 a.landed = b.landed = true; learn(a, Attack, 0.10f); learn(b, Attack, 0.10f); a.queued = b.queued = false;
                 if (!a.air && !b.air && rng.f() < 0.4f) { a.go(Act::Lock, 2); b.go(Act::Lock, 2); a.lockId = b.id; b.lockId = a.id; a.yaw = std::atan2(dir.x, -dir.z); b.yaw = wrapAngle(a.yaw + PI); vec3 m = (a.pos + b.pos) * 0.5f; a.pos.x = m.x - dir.x * 0.52f; a.pos.z = m.z - dir.z * 0.52f; b.pos.x = m.x + dir.x * 0.52f; b.pos.z = m.z + dir.z * 0.52f; lockMeter = 0.5f; say(Event::Lock, at, dir, a.id == me ? b.id : a.id); }
-                else { for (Fighter* k : {&a, &b}) k->go(Act::Recoil, 0.3f); a.vel = -dir * 3.4f; b.vel = dir * 3.4f; say(Event::Clash, at, dir, a.id); }
+                // the random waits stop two fighters falling into step
+                else { for (Fighter* k : {&a, &b}) { k->go(Act::Recoil, 0.3f); k->wait = rng.range(0, 1.1f); k->chain = 0; } a.vel = -dir * 3.4f; b.vel = dir * 3.4f; say(Event::Clash, at, dir, a.id); }
             } else if ((blades || reach) && tryBlock(b, a)) {
                 a.landed = true; vec3 p = blades ? at : (b.hilt + b.tip) * 0.5f; b.blockSide = -b.blockSide; b.blockTime = 0.28f; b.rest = 0.6f; learn(b, Defence, 0.30f); learn(a, Attack, 0.08f); if (a.stance == 2) learn(a, Strength, 0.15f);
-                b.guard -= 15 * st.guard * weapon(a.weapon).guard * (0.7f + a.skill[Strength] * 0.012f) / (1 + b.skill[Defence] * 0.012f); b.vel = dir * (1.4f * st.guard); a.go(Act::Recover, 0.2f / st.speed); say(Event::Clash, p, dir, a.id);
+                b.guard -= 21 * st.guard * weapon(a.weapon).guard * (0.7f + a.skill[Strength] * 0.012f) / (1 + b.skill[Defence] * 0.012f); b.vel = dir * (1.4f * st.guard); a.go(Act::Recover, 0.2f / st.speed); if (b.act == Act::Free) b.wait = rng.f() < 0.55f ? 0 : b.wait; say(Event::Clash, p, dir, a.id);
                 if (b.guard <= 0) { b.guard = 0; b.go(Act::Stagger, 1.0f); say(Event::Break, b.chest(), dir, b.id); }
             } else if (reach && a.t > a.len * 0.2f) { a.landed = true; if (b.invulnerable <= 0) { learn(a, Attack, 0.28f); learn(a, Strength, 0.09f * st.damage); hurt(b, swing(a.move).damage * force * (b.act == Act::Stagger ? 1.35f : 1), dir, body, &a, true); } }
         }
@@ -215,7 +218,7 @@ inline void Game::flying(float h) {
     drones.erase(std::remove_if(drones.begin(), drones.end(), [](auto& d) { return d.dead && d.fall > 20; }), drones.end());
     for (auto& b : bolts) {
         vec3 a = b.pos; b.pos += b.vel * h; b.life -= h; if (b.pos.y < ground(b.pos.x, b.pos.z)) b.life = 0;
-        for (auto& w : blocks) if (length(flat(b.pos - w.at)) < w.r && b.pos.y < w.at.y + w.h) b.life = 0;
+        grid.at(blocks, b.pos, [&](const Block& w) { if (length(flat(b.pos - w.at)) < w.r && b.pos.y < w.at.y + w.h) b.life = 0; });
         for (auto& k : f) {
             if (b.life <= 0 || !hostile(k.team, b.team) || !k.up() || k.npc || length(k.pos - b.pos) > 3) continue;
             vec3 q, lo, hi; k.middle(lo, hi); bool body = segments(a, b.pos, lo, hi, q) < 0.33f * k.scale, blade = k.armed && !k.gun && !k.beast && k.act == Act::Strike && segments(a, b.pos, k.hilt, k.tip, q) < 0.25f; if (!body && !blade) continue;
@@ -235,7 +238,8 @@ inline void Game::flying(float h) {
 inline void Game::step(const Controls& c) {
     if (over) { time += Step; for (auto& k : f) act(k, k.team == Squad ? Controls{} : think(k), Step); return; }
     time += Step; aim_ = c.aim; world(); Fighter& p = player(); bool slow = p.haste > 0 && !command;
-    for (size_t i = 0; i < f.size(); i++) { Fighter& k = f[i]; Controls m = k.id == me && !command ? c : k.up() ? think(k) : Controls{}; act(k, m, k.haste > 0 || !slow ? Step : Step * 0.5f); }
+    steps++; if (steps % 60 == 0) for (auto& k : f) { float d = 1e9f; for (auto& q : f) if (q.team == Squad && !q.dead) d = std::min(d, length(q.pos - k.pos)); k.tick = k.team == Squad || d < 140 ? 0.f : 1.f; }
+    for (size_t i = 0; i < f.size(); i++) { Fighter& k = f[i]; if (k.tick > 0) { if ((steps + uint32_t(k.id)) % 6 == 0) { Controls m = k.up() ? think(k) : Controls{}; act(k, m, Step * 6); } continue; } Controls m = k.id == me && !command ? c : k.up() ? think(k) : Controls{}; act(k, m, k.haste > 0 || !slow ? Step : Step * 0.5f); } // far from you, life runs in bigger steps
     for (size_t i = 0; i < f.size(); i++) for (size_t j = i + 1; j < f.size(); j++) { Fighter &a = f[i], &b = f[j]; if (!a.up() || !b.up() || a.caged || b.caged || std::fabs(a.pos.y - b.pos.y) > 1.4f) continue; vec3 d = flat(b.pos - a.pos); float l = length(d), m = 0.40f * (a.scale + b.scale); if (l < m && l > 1e-4f) { d = d / l * ((m - l) * 0.5f); if (!a.npc) a.pos -= d; if (!b.npc) b.pos += d; } }
     for (auto& a : f) if (a.act == Act::Lock) { // blade locks: click fast, or let strength decide
         Fighter* b = find(a.lockId); if (!b || b->act != Act::Lock) { a.go(Act::Free, 1); continue; }
@@ -246,8 +250,15 @@ inline void Game::step(const Controls& c) {
     for (auto& k : f) if (k.carried) { bool held = false; for (auto& o : f) held |= o.carrying == k.id; if (!held) { k.carried = false; k.pos.y = ground(k.pos.x, k.pos.z); } }
     swords(); flying(slow ? Step * 0.5f : Step);
     // the desert refills once you have moved on
-    for (size_t i = 1; i < places().size(); i++) { const Place& s = places()[i]; bool any = false; for (auto& k : f) any |= (k.team == Hostile && k.home == s.kind && k.up()) || (k.caged && k.team == Squad && s.kind == Spot::Pens); if (s.kind == Spot::Ruins) for (auto& d : drones) any |= !d.dead; if (s.kind == Spot::Market || s.kind == Spot::Claim) continue; float near = 1e9f; for (auto& k : f) if (k.team == Squad && !k.dead) near = std::min(near, length(flat(k.pos - s.at))); if (any || near < 60) { respawn[i] = any ? 240.f : std::max(respawn[i], 60.f); continue; } if ((respawn[i] -= Step) <= 0) { f.erase(std::remove_if(f.begin(), f.end(), [&](auto& k) { return k.team == Hostile && k.home == s.kind; }), f.end()); cleared[i]++; fill(int(i)); break; } }
-    int roam = 0; for (auto& k : f) roam += k.team == Hostile && k.home == Spot::Town && !k.raider && k.up(); if (roam < (night() ? 7 : 5) && rng.f() < Step / 30) { int keep = me; float a = rng.range(0, 2 * PI), far = rng.range(80, 170); vec3 at(std::sin(a) * far, 0, std::cos(a) * far); bool seen = false; for (auto& k : f) seen |= k.team != Hostile && length(flat(at - k.pos)) < 50; if (!seen) { float lv = std::max(6.f, find(keep)->level() * rng.range(0.6f, 1.05f)); int n = 2 + int(rng.next() % 3) + int(squad().size() / 5); if (night() ? rng.f() < 0.65f : rng.f() < 0.25f) hounds(n + 1, lv * 0.8f, at); else pack(n, lv, at, lv > 26); } }
+    for (size_t i = 1; i < places().size(); i++) { const Place& s = places()[i]; bool any = false; for (auto& k : f) any |= (k.team == Hostile && k.home == s.kind && k.up()) || (k.caged && k.team == Squad && s.kind == Spot::Pens); if (s.kind == Spot::Ruins || s.kind == Spot::Spire) for (auto& d : drones) any |= !d.dead && length(flat(d.home - s.at)) < 40; if (s.kind == Spot::Claim) continue; bool town = s.kind == Spot::Market || s.kind == Spot::Salt || s.kind == Spot::Green; if (town) continue; if (owner[i] == 1) { int g = 0; for (auto& k : f) g += k.team == Townsfolk && k.home == s.kind && !k.caged && !k.npc; if (g == 0 && (respawn[i] -= Step) <= 0) { f.erase(std::remove_if(f.begin(), f.end(), [&](auto& k) { return k.team == Hostile && k.home == s.kind; }), f.end()); fill(int(i)); respawn[i] = 400; break; } continue; } float near = 1e9f; for (auto& k : f) if (k.team == Squad && !k.dead) near = std::min(near, length(flat(k.pos - s.at))); if (any || near < 60) { respawn[i] = any ? 240.f : std::max(respawn[i], 60.f); continue; } if ((respawn[i] -= Step) <= 0) { f.erase(std::remove_if(f.begin(), f.end(), [&](auto& k) { return k.team == Hostile && k.home == s.kind; }), f.end()); cleared[i]++; fill(int(i)); break; } }
+    int roam = 0; for (auto& k : f) roam += k.team == Hostile && k.home == Spot::Town && !k.raider && !k.siege && !k.hunter && k.up(); if (steps % 240 == 0) for (auto& k : f) if (k.team == Hostile && k.home == Spot::Town && !k.siege && !k.hunter && !k.raider) { float d = 1e9f; for (auto& q : f) if (q.team == Squad && !q.dead) d = std::min(d, length(q.pos - k.pos)); if (d > 260) k.dead = true, k.t = 99, k.act = Act::Down; }
+    if (roam < (night() ? 8 : 6) && rng.f() < Step / 26) { // who you meet depends on where you are
+        vec3 mid = anySquad(); float a = rng.range(0, 2 * PI), far = rng.range(75, 150); vec3 at = mid + vec3(std::sin(a) * far, 0, std::cos(a) * far); bool seen_ = length(at) > WorldR - 90; for (auto& k : f) seen_ |= k.team != Hostile && length(flat(at - k.pos)) < 50; for (auto& s : places()) seen_ |= length(flat(at - s.at)) < s.r + 20;
+        if (!seen_) { int where = regionAt(at); float lv = std::max(6.f, player().level() * rng.range(0.6f, 1.05f)); if (where) lv = std::max(lv, 17.f); int n = 2 + int(rng.next() % 3) + int(squad().size() / 5); float q = rng.f(); if (where == Greenwood) hounds(n + 2, lv, at); else if (where == AshFields) pack(n, lv + 5, at, true); else if (where == SaltFlats && q < 0.5f) { for (int i = 0; i < n + 1; i++) { Fighter& k = foe(3, at + vec3(float(i) * 1.6f, 0, 0), lv); k.home = Spot::Town; k.goal = at; } } else if (night() ? q < 0.65f : q < 0.25f) hounds(n + 1, lv * 0.8f, at); else pack(n, lv, at, lv > 26 && rep[0] > -20); }
+    }
+    if (siegeTown >= 0) { const Place& p = places()[size_t(townPlace(siegeTown))]; int in_ = 0, held = 0, left = 0; bool you = false; for (auto& k : f) { if (k.siege && k.up()) { left++; if (length(flat(k.pos - p.at)) < p.r + 6) in_++; } if (k.up() && k.armed && !k.npc && k.team != Hostile && length(flat(k.pos - p.at)) < p.r + 14) held++, you |= k.team == Squad; } siegeLeft -= Step; if (in_ >= 3 && !held) fallen += Step; if (fallen > 25) townFalls(); else if (left == 0 || siegeLeft <= 0) { std::string s = std::string(p.name) + (left ? " held out" : " beat off the attack") + (you ? ", with your help" : ""); tellNews(s); say(Event::Say, {}, {}, 0, s); if (you) like(2, 9); for (auto& k : f) k.siege = false; siegeTown = -1; } }
+    if (steps % 120 == 0) for (int t = 0; t < Towns; t++) if (owner[townPlace(t)] >= 2) { const Place& p = places()[size_t(townPlace(t))]; bool foes = false, you = false; for (auto& k : f) { foes |= k.team == Hostile && k.up() && k.home == holdKind(t); you |= k.team == Squad && k.up() && length(flat(k.pos - p.at)) < p.r + 10; } if (!foes && you) { townFreed(t); break; } }
+    if ((lookWait -= Step) <= 0) { lookWait = 0.7f; for (auto& k : f) if (k.team == Squad && !k.dead) { int cx = int((k.pos.x / WorldR + 1) * 32), cz = int((k.pos.z / WorldR + 1) * 32); for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) if (i * i + j * j < 17 && cx + i >= 0 && cz + j >= 0 && cx + i < 64 && cz + j < 64) explored[size_t((cz + j) * 64 + cx + i)] = 1; } }
     int keep = me; f.erase(std::remove_if(f.begin(), f.end(), [&](auto& k) { return k.team == Hostile && !k.up() && !k.carried && ((k.looted && k.downFor > 25) || k.dead || k.beast || k.downFor > 240) && k.t > 30; }), f.end()); me = keep;
     // everybody down? then you get robbed, and wake up later
     bool standing = false, alive = false; for (auto& k : f) if (k.team == Squad) { standing |= k.up() || k.caged; alive |= !k.dead; }

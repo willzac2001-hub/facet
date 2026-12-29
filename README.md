@@ -21,7 +21,7 @@ In the demos:
 | F5 | reload shaders while running |
 | F12 | save a screenshot |
 
-Demos: **wastes** (Dust and Blades, a game, see below), **swarm** (60,000 cubes that rebuild themselves),
+Demos: **wastes** (Dust and Blades, a game, see below), **forest** (Old Growth, 7.8 million trees), **swarm** (60,000 cubes that rebuild themselves),
 **cavern** (a flight through a crystal cave), **editor** (the blueprint editor), **coast** (diggable islands), **city** (neon rain, 860 lights), **belt** (40,000 asteroids),
 **lab** (compare polygon methods), **hello** (the starter to copy).
 
@@ -43,6 +43,14 @@ wasteland that doesn't treat you as special. Beat four warlords, or just get by.
 - **Losing:** you usually get knocked out and robbed rather than killed. **Skills** go up by using them (K).
 - **Money:** bounties from sheriffs, trading between Last Well and Drybone, searching people you beat.
 - **People:** hire at the barkeep, and press 1-9 or N to become any of them.
+- **The world:** 1.8 km across, with the Greenwood, the Salt Flats, the Ash Fields and the Red Canyons around the old
+  desert. M opens the map: wheel zooms, drag moves, click sets a marker. Hold the middle mouse button for a spyglass.
+- **Who you are:** Drifters learn fast, Stoneborn are tough but slow, Reedfolk are quick and quiet but fragile, and Tin
+  never eat or bleed but only smiths can mend them. Pick one of six starts, from Nobody to Left for dead.
+- **Economy:** four towns make and need different things. Prices follow what is on the shelf, so buying a lot pushes the
+  price up. You only know the prices you have seen. Traders deliver to your base, and a Shop sells for you.
+- **A world that reacts:** Reavers, the Red Order, slavers and townspeople each remember what you do. Towns get attacked
+  and can fall; beat the occupiers to free them. Barkeeps have the news.
 - **Building (B):** almost anywhere, from stone and iron. Click to place, wheel to turn. Walls join end to end, and
   raiders have to break through them. The people you have selected do the building.
 - **Work:** in the command view, right click a rock, farm, well, workshop or yard and the people you selected work
@@ -57,6 +65,16 @@ wasteland that doesn't treat you as special. Beat four warlords, or just get by.
 - It saves by itself, in `dust-and-blades.save`. Options are in `dust-and-blades.settings`.
 
 Tip: one beginner against a whole bandit camp loses. Hire somebody first.
+
+## Very large worlds
+
+`src/landscape.h` has two classes you can use in any demo. **Landscape** turns a height function into ground that is fine
+near the camera and coarse far away. **Forest** draws near trees one by one; past a set distance, whole patches of forest
+become a single voxel solid, built in the background and doubling in size with distance. Both skip what hills hide.
+`demos/forest.cpp` is a short example. Raise or lower "Detail in the distance" to trade looks for speed.
+
+The idea of merging distant forest into voxel patches comes from Toni Macaroni's Chlorophyll Engine. This is an
+independent and much simpler version: polygons from voxels rather than tracing voxels on the graphics card.
 
 ## Blueprints
 

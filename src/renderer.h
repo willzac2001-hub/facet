@@ -51,7 +51,8 @@ struct Quality {
 struct Instance { // 3x4 row-major transform plus per-copy variation
     vec4 r0{1, 0, 0, 0}, r1{0, 1, 0, 0}, r2{0, 0, 1, 0};
     uint32_t tint = 0xffffffff; // RGB multiplies colour, A scales emission
-    float phase = 0;            // offsets wind animation
+    float phase = 0;            // fraction: offsets wind animation. Whole part: how dissolved it is, see fade()
+    void fade(float keep, bool others = false) { phase = phase - float(int(phase)) + float(std::min(31, std::max(1, int(keep * 32)))) + (others ? 32.f : 0.f); } // others: the pixels that keep left out
     static Instance make(vec3 pos, float scale = 1, float yaw = 0, vec3 tint = {1, 1, 1}, float glow = 1);
     static Instance make(vec3 pos, vec3 axisX, vec3 axisY, vec3 axisZ, vec3 tint = {1, 1, 1}, float glow = 1);
 };
@@ -60,7 +61,7 @@ struct Mesh {
     struct Lod { uint32_t offset = 0, count = 0; };
     unsigned vao = 0, vbo = 0, ibo = 0, indexType = 0;
     std::vector<Lod> lods;
-    vec3 center; float radius = 0;
+    vec3 center; float radius = 0, detail = 1; // detail below 1 switches to simpler levels sooner
     Mesh() = default;
     Mesh(const Mesh&) = delete;
     ~Mesh();
@@ -114,6 +115,7 @@ public:
     bool screenshot(const std::string& pngPath); // call after render(), before swapping
 
     bool wireframe = false;
+    float detail = 1; // above 1 keeps detailed models further away, below 1 is quicker
     RenderStats stats;
     std::string error;
     int width() const { return winW_; }
@@ -123,7 +125,7 @@ private:
     struct Program { unsigned id = 0; std::map<std::string, int> loc; int at(const char* n); };
     struct Target { unsigned fbo = 0; int w = 0, h = 0; std::vector<unsigned> tex; };
     struct Item { const Mesh* mesh; const Instance* inst; size_t single, count; bool shadows; };
-    struct Batch { const Mesh* mesh; int lod; size_t first, count; };
+    struct Batch { const Mesh* mesh; int lod; size_t first, count; bool fading = false; };
     struct View { std::vector<Batch> batches; };
 
     bool build(const char* name, const char* file, const char* defines, bool fullscreen, bool gs = false);
@@ -136,7 +138,7 @@ private:
     void bakeSky(const Environment& e);
     void finishSky(int W);
     void cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelScale);
-    void drawView(const View& v);
+    void drawView(const View& v, bool fading);
     void mark(const char* name);
 
     std::string dir_;

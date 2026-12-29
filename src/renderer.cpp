@@ -83,6 +83,7 @@ bool Renderer::reloadShaders() { // a broken edit keeps the last working version
     bool ok = true;
     auto b = [&](const char* n, const char* f, const char* d, bool full, bool gs = false) { ok &= build(n, f, d, full, gs); };
     b("gbuffer", "gbuffer.glsl", "", false);
+    b("dissolve", "gbuffer.glsl", "#define FADE\n", false);
     b("wire", "gbuffer.glsl", "#define WIRE\n", false, true);
     b("depth", "gbuffer.glsl", "#define DEPTH_ONLY\n", false);
     b("atmo", "sky.glsl", "#define PASS 0\n", true);
@@ -316,7 +317,7 @@ void Renderer::cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelS
         int nl = int(m.lods.size());
         constexpr size_t block = 2048;
         size_t blocks = (it.count + block - 1) / block;
-        std::vector<std::vector<Instance>> out(blocks * nl);
+        const float finer = detail * m.detail, limit[] = {160 / finer, 55 / finer, 18 / finer}; std::vector<std::vector<Instance>> out(blocks * nl * 2); // the second half is dissolving between two levels
         std::vector<float> nearest(blocks, 1e30f);
         Jobs::get().parallelFor(int(blocks), 1, [&](int b) {
             for (size_t i = b * block, e = std::min(it.count, i + block); i < e; i++) {
@@ -327,19 +328,22 @@ void Renderer::cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelS
                 if (!f.sphere(c, r)) continue;
                 float d = std::max(0.01f, length(c - eye) - r), px = r / d * pixelScale; // rough radius in pixels
                 if (px < (shadow ? 1.6f : 0.6f)) continue;
-                int l = px > 160 ? 0 : px > 55 ? 1 : px > 18 ? 2 : 3;
-                if (shadow) l++;
-                out[size_t(b) * nl + std::min(l, nl - 1)].push_back(n);
+                int l = px > limit[0] ? 0 : px > limit[1] ? 1 : px > limit[2] ? 2 : 3;
+                if (shadow) l += nl > 3 ? 2 : 1;
+                auto to = [&](int k, bool fading) -> std::vector<Instance>& { return out[(size_t(b) * nl + size_t(std::min(k, nl - 1))) * 2 + fading]; };
+                if (n.phase >= 1 && !shadow) to(l, true).push_back(n); // somebody else is dissolving it
+                else if (float t = shadow || l >= nl - 1 ? 1.f : (px / limit[l] - 1) / 0.09f; t < 1) { Instance a = n, c = n; a.fade(std::max(t, 0.03f)); c.fade(std::max(t, 0.03f), true); to(l, true).push_back(a); to(l + 1, true).push_back(c); }
+                else to(l, false).push_back(n);
                 nearest[b] = std::min(nearest[b], d);
             }
         });
         float dist = 1e30f; for (float d : nearest) dist = std::min(dist, d);
-        for (int l = 0; l < nl; l++) {
+        for (int l = 0; l < nl; l++) for (int fading = 0; fading < 2; fading++) {
             size_t first = stream_.size();
-            for (size_t b = 0; b < blocks; b++) { auto& o = out[b * nl + l]; stream_.insert(stream_.end(), o.begin(), o.end()); }
+            for (size_t b = 0; b < blocks; b++) { auto& o = out[(b * nl + l) * 2 + fading]; stream_.insert(stream_.end(), o.begin(), o.end()); }
             size_t n = stream_.size() - first;
             if (!n) continue;
-            sorted.push_back({dist + l * 1e-3f, {&m, l, first, n}});
+            sorted.push_back({dist + l * 1e-3f, {&m, l, first, n, fading > 0}});
             (shadow ? stats.shadowTriangles : stats.triangles) += n * m.lods[l].count / 3;
             if (!shadow) stats.instances += n;
         }
@@ -348,9 +352,10 @@ void Renderer::cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelS
     std::sort(sorted.begin(), sorted.end(), [](auto& a, auto& b) { return a.first < b.first; }); // near first, so far pixels fail the depth test early
     for (auto& s : sorted) v.batches.push_back(s.second);
 }
-void Renderer::drawView(const View& v) {
+void Renderer::drawView(const View& v, bool fading) {
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
     for (auto& b : v.batches) {
+        if (b.fading != fading) continue;
         glBindVertexArray(b.mesh->vao);
         size_t o = b.first * sizeof(Instance);
         for (int i = 0; i < 3; i++) glVertexAttribPointer(4 + i, 4, GL_FLOAT, GL_FALSE, sizeof(Instance), (void*)(o + size_t(i) * 16));
@@ -523,7 +528,7 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
             glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, shadowTex_, 0, c);
             glClear(GL_DEPTH_BUFFER_BIT);
             glUniformMatrix4fv(p.at("uPassVP"), 1, 0, shadowVP_[c].m);
-            drawView(casc[c]);
+            drawView(casc[c], false);
         }
         glDisable(GL_DEPTH_CLAMP);
         glDisable(GL_POLYGON_OFFSET_FILL);
@@ -534,7 +539,9 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
     Program& gp = use(wireframe ? "wire" : "gbuffer");
     glUniformMatrix4fv(gp.at("uPassVP"), 1, 0, fb.vp.m);
-    drawView(main);
+    drawView(main, false);
+    if (!wireframe) { Program& fp = use("dissolve"); glUniformMatrix4fv(fp.at("uPassVP"), 1, 0, fb.vp.m); } // things changing level of detail
+    drawView(main, true);
     glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
 
     mark("occlusion");

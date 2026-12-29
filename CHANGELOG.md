@@ -1,5 +1,17 @@
 # Changes
 
+## 0.6.0
+- See for miles. Ground gets coarser with distance, distant forest is merged into single objects, and anything behind a hill is skipped
+- Levels of detail dissolve into each other instead of popping
+- New demo, Old Growth: about 7.8 million trees over 17 square km
+- Dust and Blades has a far bigger world: a forest, salt flats, ash fields and canyons, two more towns, and The Spire
+- A proper map: explore it, zoom, set markers. Plus a spyglass
+- Four peoples to play as, a character builder, and six ways to start
+- An economy that runs on supply and demand, a shop of your own, and goods delivered to your base
+- A world that reacts: reputations, news, towns under attack, places that change hands
+- Fighters step into their swings, so fights are more decisive
+- Saves from older versions still work
+
 ## 0.5.0
 Dust and Blades gets a lot more survival:
 - Build almost anywhere: houses, farms, wells, workshops, storehouses, turrets, walls and gates
