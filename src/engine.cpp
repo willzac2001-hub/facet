@@ -43,11 +43,11 @@ void Engine::rumble(float a, float b, float s) { if (input.padOn) { setRumble(a,
 void Engine::readPad() {
     Input& in = input; bool was[17]; std::copy(std::begin(in.pad), std::end(in.pad), was); GLFWgamepadstate s; bool on = false;
     for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_4 && !on; j++) if (glfwJoystickIsGamepad(j) && glfwGetGamepadState(j, &s)) { on = true; if (const char* n = glfwGetGamepadName(j)) in.padName = n; }
-    in.padOn = on; std::fill(std::begin(in.pad), std::end(in.pad), false); std::fill(std::begin(in.padHit), std::end(in.padHit), false); in.lx = in.ly = in.rx = in.ry = 0; if (!on) return;
+    in.padOn = on; std::fill(std::begin(in.pad), std::end(in.pad), false); std::fill(std::begin(in.padHit), std::end(in.padHit), false); in.lx = in.ly = in.rx = in.ry = in.lt = in.rt = 0; if (!on) return;
     for (int i = 0; i < 15; i++) in.pad[i] = s.buttons[i] == GLFW_PRESS;
     for (int i = 0; i < 2; i++) in.pad[15 + i] = s.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER + i] > (was[15 + i] ? -0.5f : -0.2f);
     for (int i = 0; i < 17; i++) in.padHit[i] = in.pad[i] && !was[i];
-    in.lx = s.axes[0]; in.ly = s.axes[1]; in.rx = s.axes[2]; in.ry = s.axes[3];
+    in.lx = s.axes[0]; in.ly = s.axes[1]; in.rx = s.axes[2]; in.ry = s.axes[3]; in.lt = saturate(s.axes[4] * 0.5f + 0.5f); in.rt = saturate(s.axes[5] * 0.5f + 0.5f);
 }
 static std::string human(size_t n) {
     char b[32];

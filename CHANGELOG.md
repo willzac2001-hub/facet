@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.0
+- New demo, Garage: take a car apart, try real-world mods on it, then drive it before and after
+- Ford Fiesta Active, Toyota Aygo, Suzuki Jimny or a bare tube frame, 15 engines and over 100 parts in 26 places
+- Every change shows what it does to power, 0-62, braking, grip, comfort, noise, mpg and yearly cost
+- A dyno, tuning sliders, saved builds, and checks for what would not fit, last or pass an MOT
+- Drive on a 4.8 km road, a village and a test pad. Press B to swap between the car as it was and as it is now
+- Demos can read how far controller triggers are pulled
+
 ## 0.6.0
 - See for miles. Ground gets coarser with distance, distant forest is merged into single objects, and anything behind a hill is skipped
 - Levels of detail dissolve into each other instead of popping

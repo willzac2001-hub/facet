@@ -16,7 +16,7 @@ struct Input {
     bool rep[512] = {};                       // like `hit`, but also repeats while held (for typing)
     std::string typed;                        // characters entered this frame
     // Controller (Xbox layout): buttons are GLFW_GAMEPAD_BUTTON_*, then 15 = left trigger, 16 = right trigger.
-    bool padOn = false, pad[17] = {}, padHit[17] = {}; float lx = 0, ly = 0, rx = 0, ry = 0;
+    bool padOn = false, pad[17] = {}, padHit[17] = {}; float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; // lt, rt: how far the triggers are pulled, 0..1
     std::string padName;
     float mx = 0, my = 0, dx = 0, dy = 0, wheel = 0;
     bool key(int k) const { return down[k]; }

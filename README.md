@@ -21,7 +21,7 @@ In the demos:
 | F5 | reload shaders while running |
 | F12 | save a screenshot |
 
-Demos: **wastes** (Dust and Blades, a game, see below), **forest** (Old Growth, 7.8 million trees), **swarm** (60,000 cubes that rebuild themselves),
+Demos: **wastes** (Dust and Blades, a game, see below), **garage** (build and test a car), **forest** (Old Growth, 7.8 million trees), **swarm** (60,000 cubes that rebuild themselves),
 **cavern** (a flight through a crystal cave), **editor** (the blueprint editor), **coast** (diggable islands), **city** (neon rain, 860 lights), **belt** (40,000 asteroids),
 **lab** (compare polygon methods), **hello** (the starter to copy).
 
@@ -65,6 +65,22 @@ wasteland that doesn't treat you as special. Beat four warlords, or just get by.
 - It saves by itself, in `dust-and-blades.save`. Options are in `dust-and-blades.settings`.
 
 Tip: one beginner against a whole bandit camp loses. Hire somebody first.
+
+## Garage
+
+Pick **Garage** with Tab, or run `facet --demo garage`. Click a part on the car or in the list, then click what to fit.
+
+- **Pages (1-6):** Parts, Tune (wheel and tyre sizes, pressures, ride height, load, prices), Dyno, Compare, Checks, Saved.
+- **X** spreads the car out, **L** lifts it, **V** hides the body, **Backspace** takes a part off, **Enter** drives.
+- **Saved > This is my car today** sets what every change is measured against. Do this first if your car is not standard.
+- **Driving:** WASD or a controller, Space handbrake, C camera, N wet road, M manual gears (E and Q), H driver aids off,
+  1-5 places to test, **B before/after**. 0-62, braking and laps are timed by themselves.
+- **Checks > Save as a build sheet** writes `build-sheet.txt` with parts, rough prices, hours and warnings.
+
+How far to trust it: the standard cars are built from published weights, gear ratios, drag and engine figures, and the
+Compare page shows published figures next to the simulator's. Part prices, weights and gains are typical estimates. Use it
+to compare ideas, not to promise a number. The body shapes are simple likenesses. To add a part, add a line to
+`demos/garage_parts.h`; the physics is in `garage_sim.h` and `garage_drive.h`.
 
 ## Very large worlds
 
