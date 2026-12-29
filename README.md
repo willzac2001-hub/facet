@@ -129,11 +129,12 @@ To add your own node, add one entry to `src/nodes.cpp`. Search, running and expo
 
 ## Updates and versions
 
-The button showing the version number, top right of the toolbar, turns orange when a new build is out. It
-downloads the build from this repo's Releases page, checks it against its published fingerprint, installs it and
+When a new build is out, a small card offers it in any demo: click **Update now**, or press F9 while driving or
+fighting. In the editor, use the button showing the version number. Facet downloads the build from this repo's Releases page, checks it against its published fingerprint, installs it and
 restarts. The build it replaced is kept, so the same menu can switch back. From a terminal: `facet --update` and
 `facet --go-back`.
 
+- If that doesn't work, close Facet and double-click `update-facet.bat` in its folder.
 - Your projects are never changed by an update.
 - If you edited an engine file, the update replaces it and puts your copy in `backup/files`. If you plan to change
   the engine itself, use a git clone and `git pull` instead.

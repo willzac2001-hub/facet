@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 #ifdef _WIN32 // laptops with two GPUs: ask for the fast one
 extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1; __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }
@@ -121,6 +122,30 @@ void Engine::drawHud(float fps) {
     renderer.text(14 * k, float(renderer.height()) - 22 * k, common, {0.75f, 0.8f, 0.85f, 1}, k);
 }
 
+// A small card that offers a new build in any demo. One click does the lot.
+void Engine::updateCard(bool clicks) {
+    using S = Updater::State; auto st = updater->status(); bool editor = demo_->ownsScreen();
+    if (clicks) { // before the demo sees the mouse
+        if (updating_ && st.state == S::Available) updater->download();
+        if (updating_ && st.state == S::UpToDate) updating_ = false;
+        if (updating_ && st.state == S::Ready) { std::string e; updating_ = false; if (updater->install(e)) quit(true); else fprintf(stderr, "%s\n", e.c_str()); return; }
+        bool offered = card_[3] > 0; if (offered && input.pressed(GLFW_KEY_F9)) updateNow();
+        if (offered && !captureMouse && input.my >= card_[1] && input.my < card_[1] + card_[3] && input.mx >= card_[0] && input.mx < card_[0] + card_[2]) {
+            if (input.click[0]) { if (input.mx >= card_[5]) later_ = true; else if (input.mx >= card_[4]) updateNow(); }
+            for (int i = 0; i < 3; i++) input.click[i] = input.mouse[i] = false;
+        }
+        return;
+    }
+    card_[3] = 0; bool busy = updating_ && (st.state == S::Downloading || st.state == S::Checking || st.state == S::Ready), failed = updating_ && st.state == S::Failed;
+    if (editor || later_ || !(st.state == S::Available || busy || failed)) return;
+    float k = renderer.uiScale, was = k; if (k < 0.8f) k = 0.8f; renderer.uiScale = k; float W = float(renderer.width()) / k;
+    std::string s = failed ? "Update failed: " + st.error : busy ? st.state == S::Ready ? "Installing..." : "Updating... " + std::to_string(st.bytes / 1000000) + "." + std::to_string(st.bytes / 100000 % 10) + " MB" : "Facet " + st.version + " is out", b = failed ? "Try again" : captureMouse ? "F9 to update" : "Update now";
+    float tw = float(s.size()) * 9 + 20, bw = busy ? 0 : float(b.size()) * 9 + 24, lw = busy ? 0 : 64, w = tw + bw + lw + 8, x = (W - w) / 2, y = 52;
+    renderer.rect(x, y, w, 36, {0.05f, 0.055f, 0.07f, 0.96f}, 8); renderer.text(x + 14, y + 8, s, {0.95f, 0.95f, 0.95f, 1});
+    if (!busy) { renderer.rect(x + tw, y + 4, bw, 28, {0.70f, 0.39f, 0.05f, 1}, 5); renderer.text(x + tw + 12, y + 8, b, {1, 1, 1, 1}); if (!captureMouse) renderer.text(x + tw + bw + 12, y + 8, "Later", {0.65f, 0.68f, 0.72f, 1}); }
+    card_[0] = x * k; card_[1] = y * k; card_[2] = w * k; card_[3] = 36 * k; card_[4] = busy ? 1e9f : (x + tw) * k; card_[5] = busy ? 1e9f : (x + tw + bw) * k; renderer.uiScale = was;
+}
+
 int Engine::run(int argc, char** argv) {
     std::string shot, want; int w = 1600, h = 900; float at = 4; bool vsync = true, noHud = false, wire = false; std::string keys;
     for (int i = 1; i < argc; i++) {
@@ -165,6 +190,11 @@ int Engine::run(int argc, char** argv) {
     float cs = 1; glfwGetWindowContentScale(win_, &cs, nullptr); contentScale = cs;
     std::string shaderDir = findShaders(argv[0]); root = std::filesystem::path(shaderDir).parent_path().string(); if (root.empty()) root = ".";
     if (!shot.empty()) shotTime = at;
+    updater = std::make_unique<Updater>(root);
+    if (shot.empty()) { // ask GitHub for the newest version number, unless that is turned off
+        bool look = true; std::ifstream f(std::filesystem::path(root) / "settings.txt"); std::string l; while (std::getline(f, l)) if (l.rfind("check for updates = no", 0) == 0) look = false;
+        updater->tidy(); if (look && !updater->gitCopy()) updater->check();
+    }
     if (!renderer.init(shaderDir)) { fprintf(stderr, "%s\n", renderer.error.c_str()); glfwTerminate(); return 1; }
     renderer.setQuality(Quality::preset(quality_));
     int start = 0;
@@ -229,9 +259,11 @@ int Engine::run(int argc, char** argv) {
         }
         if (touring) demo_->tour(*this, time, camera);
 
+        updateCard(true);
         lines_.clear();
         demo_->update(*this, dt);
         if (showHud && !ui && demo_->showPanel()) drawHud(fps);
+        if (shot.empty()) updateCard(false);
         renderer.render(camera, env, time);
         frameNo++;
         if (!shot.empty() && settle > 0 && ++settle > 7) {
@@ -243,12 +275,12 @@ int Engine::run(int argc, char** argv) {
         if (input.pressed(GLFW_KEY_F12)) { char n[64]; for (int i = 1;; i++) { snprintf(n, sizeof n, "facet_%03d.png", i); if (!std::filesystem::exists(n)) break; } renderer.screenshot(n); }
         glfwSwapBuffers(win_);
     }
-    demo_.reset(); setRumble(0, 0);
+    std::string here = demoList()[index_].id; demo_.reset(); setRumble(0, 0);
     renderer.shutdown();
     glfwTerminate();
     if (again_) { // a new build has been put in place
         auto dir = std::filesystem::absolute(root); auto exe = std::filesystem::absolute(argv[0]).filename();
-        if (!startProgram((dir / exe).string(), dir.string())) fprintf(stderr, "Updated. Please start Facet again\n");
+        if (!startProgram((dir / exe).string(), dir.string(), "--demo " + here)) fprintf(stderr, "Updated. Please start Facet again\n");
     }
     return 0;
 }

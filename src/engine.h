@@ -4,6 +4,7 @@
 #include "jobs.h"
 #include "renderer.h"
 #include "sdf.h"
+#include "update.h"
 #include <cstring>
 #include <mutex>
 
@@ -62,6 +63,8 @@ public:
     std::string openFile; bool openPlay = false; // from --open and --play
     void nextDemo() { switch_ = true; }
     void quit(bool startAgain = false) { quit_ = true; again_ = startAgain; }
+    std::unique_ptr<Updater> updater;       // looks for a newer build at start
+    void updateNow() { updating_ = true; if (updater->status().state == Updater::State::Failed) updater->check(); } // fetch, install and come back to this demo
     int quality() const { return quality_; }
     void setQuality(int q) { quality_ = q; renderer.setQuality(Quality::preset(q)); }
     // Ray through the mouse cursor (or the screen centre while looking around).
@@ -75,6 +78,8 @@ private:
     void drawHud(float fps);
     void readPad();
     float rumbleLeft_ = 0;
+    void updateCard(bool clicks);
+    bool updating_ = false, later_ = false; float card_[6] = {};
     bool switch_ = false, quit_ = false, again_ = false;
     GLFWwindow* win_ = nullptr;
     std::unique_ptr<Demo> demo_;

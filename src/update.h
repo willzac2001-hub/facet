@@ -28,6 +28,6 @@ private:
     std::string root_;
 };
 std::string sha256(const std::string& data);
-bool startProgram(const std::string& exe, const std::string& folder);
+bool startProgram(const std::string& exe, const std::string& folder, const std::string& options = "");
 bool unpack(const std::string& pkg, const std::string& folder, std::string& error); // checks every file
 } // namespace facet

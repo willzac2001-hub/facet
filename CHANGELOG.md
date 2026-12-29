@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.1
+- One-click updates, from any demo
+- Fixed: the Download button was hidden
+- update-facet.bat updates without the menu
+
 ## 0.7.0
 - New demo, Garage: take a car apart, try real-world mods on it, then drive it before and after
 - Ford Fiesta Active, Toyota Aygo, Suzuki Jimny or a bare tube frame, 15 engines and over 100 parts in 26 places

@@ -30,6 +30,26 @@ jobs:
           for p in projects/*.facet; do $F --sim "$p" 900; done
       - name: Package
         run: python tools/package.py build/Release/facet.exe dist
+      - name: Test the update file
+        shell: cmd
+        env: { FACET_QUIET: "1" }
+        run: |
+          mkdir t && cd t
+          curl -fsSLo old.zip https://github.com/willzac2001-hub/facet/releases/download/v0.6.0/facet-windows.zip && tar -xf old.zip || exit /b 1
+          echo mine>"facet\projects\Crystal Catcher.facet"
+          echo save>facet\garage.save
+          copy ..\update-facet.bat facet\ >nul
+          call facet\update-facet.bat || exit /b 1
+          findstr mine "facet\projects\Crystal Catcher.facet" || exit /b 1
+          findstr save facet\garage.save || exit /b 1
+          facet\facet.exe --version
+          fc facet\src\engine.h facet\backup\files\src\engine.h >nul && exit /b 1
+          type facet\backup\version.txt
+          facet\facet.exe --go-back
+          facet\facet.exe --version
+          mkdir "new place & more" && copy ..\update-facet.bat "new place & more\" >nul
+          call "new place & more\update-facet.bat" || exit /b 1
+          "new place & more\Facet\facet.exe" --version
       - uses: actions/upload-artifact@v4
         with: { name: facet-windows, path: dist }
       - name: Publish if this version is new
@@ -39,4 +59,4 @@ jobs:
         run: |
           V=$(tr -d '\r\n' < VERSION)
           if gh release view "v$V" >/dev/null 2>&1; then echo "v$V is already out. Raise VERSION to publish."; exit 0; fi
-          gh release create "v$V" dist/version.txt dist/facet-windows.pkg dist/facet-windows.zip --title "Facet $V" --notes-file dist/notes.md --target "$GITHUB_SHA"
+          gh release create "v$V" dist/version.txt dist/update-facet.bat dist/facet-windows.pkg dist/facet-windows.zip --title "Facet $V" --notes-file dist/notes.md --target "$GITHUB_SHA"

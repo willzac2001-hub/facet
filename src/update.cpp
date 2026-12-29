@@ -101,14 +101,14 @@ static bool fetch(const std::string& url, std::string& out, std::string& error, 
     return code == 0;
 #endif
 }
-bool startProgram(const std::string& exe, const std::string& folder) {
+bool startProgram(const std::string& exe, const std::string& folder, const std::string& options) {
 #ifdef _WIN32
-    std::wstring cmd = L"\"" + fs::path(exe).wstring() + L"\"", dir = fs::path(folder).wstring(); STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + fs::path(exe).wstring() + L"\" " + std::wstring(options.begin(), options.end()), dir = fs::path(folder).wstring(); STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi)) return false;
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     return true;
 #else
-    pid_t p = fork(); if (p == 0) { if (!folder.empty() && chdir(folder.c_str())) _exit(1); execl(exe.c_str(), exe.c_str(), (char*)nullptr); _exit(1); }
+    pid_t p = fork(); if (p == 0) { if (!folder.empty() && chdir(folder.c_str())) _exit(1); std::string a, b; std::istringstream i(options); i >> a >> b; if (b.empty()) execl(exe.c_str(), exe.c_str(), (char*)nullptr); else execl(exe.c_str(), exe.c_str(), a.c_str(), b.c_str(), (char*)nullptr); _exit(1); }
     return p > 0;
 #endif
 }

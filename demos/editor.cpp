@@ -82,7 +82,7 @@ class Editor : public Demo {
     R popR; float popGX = 0, popGY = 0; bool popWire = false; int popSel = 0, popScroll = 0; Wid popFor{}; std::vector<std::string> popList; std::vector<const NodeDef*> found; vec3 hsv;
     float splitX = 0.60f, splitY = 0.56f;
     std::string toast; vec4 toastColor = kText; float toastLeft = 0; std::vector<std::pair<std::string, vec4>> notes;
-    std::unique_ptr<Updater> updater; bool autoCheck = true;
+    Updater* updater = nullptr; bool autoCheck = true;
     Engine* en = nullptr; Renderer* r = nullptr; float W = 0, H = 0, now = 0;
     R graphR, viewR, sideR; bool autoPlay = false;
     std::vector<std::pair<R, std::function<void()>>> popButtons;
@@ -638,7 +638,7 @@ class Editor : public Demo {
         b("Undo", [this] { doUndo(); }, {0.18f, 0.19f, 0.22f, 1}, undo.size() > 1); b("Redo", [this] { doRedo(); }, {0.18f, 0.19f, 0.22f, 1}, !redo.empty());
         b("Export C++", [this] { exportCode(); }); b("Full", [this] { maximised = !maximised; }); b(Quality::name(en->quality()), [this] { en->setQuality((en->quality() + 1) % 4); }); b("Demos", [this] { en->nextDemo(); });
         auto us = updater->status(); bool fresh = us.state == Updater::State::Available || us.state == Updater::State::Ready;
-        b((fresh ? "Update to " + us.version : "v" + facetVersion()).c_str(), [this] { popR = place(W - 460, 42, 440, 330); pop = Pop::Version; if (auto s = updater->status().state; s == Updater::State::Idle || s == Updater::State::Failed) updater->check(); }, fresh ? vec4(0.62f, 0.36f, 0.05f, 1) : vec4(0.18f, 0.19f, 0.22f, 1));
+        b((fresh ? "Update to " + us.version : "v" + facetVersion()).c_str(), [this] { popR = place(W - 460, 42, 440, 330); pop = Pop::Version; if (auto s = updater->status().state; s == Updater::State::Idle || s == Updater::State::Failed || s == Updater::State::UpToDate) updater->check(); }, fresh ? vec4(0.62f, 0.36f, 0.05f, 1) : vec4(0.18f, 0.19f, 0.22f, 1));
         float w = std::min(300.f, W - x - 16); if (w > 80) { R f{W - w - 8, 8, w, 24}; std::string s = proj.name + (undo.empty() || undo.back() != savedText ? " *" : ""); field(f, s, edit.on && edit.what == 2); buttons.push_back({f, [this] { beginEdit(2, 0, 0, 0, proj.name); }}); }
         if (!maximised) { // tabs
             float y = 40, tx = 6; r->rect(0, y, graphR.w, 32, {0.05f, 0.053f, 0.06f, 1});
@@ -663,13 +663,12 @@ class Editor : public Demo {
         switch (st.state) {
         case S::Checking: r->text(x, y, "Checking GitHub...", kDim); y += 30; break;
         case S::UpToDate: r->text(x, y, "You have the newest version.", {0.5f, 1, 0.6f, 1}); y += 30; btn(x, "Check again", [this] { updater->check(); }); y += 40; break;
-        case S::Available: {
-            r->text(x, y, "Version " + st.version + " is out:", kAccent); y += 24; std::istringstream n(st.notes); std::string l; int c = 0;
-            while (std::getline(n, l) && c++ < 5) y = wrapped(x + 10, y, w - 10, "- " + l, kText);
-            y += 8; btn(x, "Download", [this] { updater->download(); }, go); y += 40; break; }
-        case S::Downloading: { char b[64]; snprintf(b, sizeof b, "Downloading... %.1f MB", double(st.bytes) / 1e6); r->text(x, y, b, kText); y += 30; break; }
-        case S::Ready: y = wrapped(x, y, w, "Version " + st.version + " is ready. Facet will close and open again. Your projects are not touched.", kText) + 8; btn(x, "Install and restart", [this] { std::string e; bool ok = updater->install(e); swapped(ok, e); }, go); y += 40; break;
-        case S::Failed: y = wrapped(x, y, w, st.error, {1, 0.6f, 0.4f, 1}) + 8; btn(x, "Try again", [this] { updater->check(); }); y += 40; break;
+        case S::Available: { // the button comes first, so long notes can never push it out of reach
+            r->text(x, y, "Version " + st.version + " is out", kAccent); y += 26; btn(x, "Update now", [this] { en->updateNow(); }, go); y += 38; r->clip(q.x, q.y, q.w, q.h - 84); std::istringstream n(st.notes); std::string l;
+            while (std::getline(n, l)) y = wrapped(x, y, w, "- " + l, kDim); r->clip(0, 0, 0, 0); y = std::min(y + 8, q.y + q.h - 76); break; }
+        case S::Downloading: { char b[64]; snprintf(b, sizeof b, "Downloading... %.1f MB", double(st.bytes) / 1e6); r->text(x, y, b, kText); y += 24; y = wrapped(x, y, w, "Facet will close and open again by itself. Your projects are not touched.", kDim) + 8; break; }
+        case S::Ready: y = wrapped(x, y, w, "Version " + st.version + " is ready.", kText) + 8; btn(x, "Install and restart", [this] { en->updateNow(); }, go); y += 40; break;
+        case S::Failed: y = wrapped(x, y, w, st.error, {1, 0.6f, 0.4f, 1}) + 8; btn(x, "Try again", [this] { en->updateNow(); }); y += 40; break;
         default: break;
         }
         std::string prev = updater->previousVersion();
@@ -710,10 +709,9 @@ public:
     bool ready() override { return built() && !autoPlay; }
     void init(Engine& e) override {
         en = &e; r = &e.renderer; world.engine = &e; world.reset(); r->uiScale = e.contentScale;
-        updater = std::make_unique<Updater>(e.root);
+        updater = e.updater.get();
         if (e.shotTime < 0) {
             std::ifstream f(fs::path(e.root) / "settings.txt"); std::string l; while (std::getline(f, l)) if (l.rfind("check for updates = no", 0) == 0) autoCheck = false;
-            updater->tidy(); if (autoCheck && !updater->gitCopy()) updater->check();
         }
         bool ok = !e.openFile.empty() && openFile(e.openFile); autoPlay = ok && e.openPlay; std::error_code c;
         fs::path a = folder() / "autosave.facet", ex = folder() / "Crystal Catcher.facet";
