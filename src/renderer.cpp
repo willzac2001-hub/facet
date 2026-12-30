@@ -13,7 +13,7 @@ namespace facet {
 
 struct FrameBlock { // must match common.glsl
     mat4 view, proj, vp, invVP, shadow[4];
-    vec4 splits, texel, cam, sun, sunCol, fog, fogCol, water, waterCol, res, clip, quality, skyA, zenith, horizon, planet, post, sh[9];
+    vec4 splits, texel, cam, sun, sunCol, fog, fogCol, water, waterCol, res, clip, quality, skyA, zenith, horizon, planet, post, room[7], sh[9];
 };
 
 Quality Quality::preset(int l) {
@@ -100,6 +100,7 @@ bool Renderer::reloadShaders() { // a broken edit keeps the last working version
     b("tone", "post.glsl", "#define PASS 0\n", true);
     b("fxaa", "post.glsl", "#define PASS 1\n", true);
     b("glow", "glow.glsl", "", false);
+    b("glass", "glass.glsl", "", false);
     b("text", "text.glsl", "", false);
     skyKey_.clear();
     return ok;
@@ -488,7 +489,7 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     for (int i = 0; i < 4; i++) fb.shadow[i] = shadowVP_[i];
     fb.splits = {splits[0], splits[1], splits[2], splits[3]};
     fb.texel = {shadowTexel_[0], shadowTexel_[1], shadowTexel_[2], shadowTexel_[3]};
-    fb.cam = {cam.pos, time}; fb.sun = {sun, shadows ? 1.f : 0.f}; fb.sunCol = {sunCol, 0};
+    fb.cam = {cam.pos, time}; fb.sun = {sun, shadows ? 1.f : 0.f}; fb.sunCol = {sunCol, env.shadowSoft};
     fb.fog = {env.fogDensity, env.fogFalloff, env.fogBase, env.fogForward}; fb.fogCol = {env.fogTint, env.fogDistance};
     fb.water = {env.waterHeight, env.water ? 1.f : 0.f, env.waves, env.waterClarity}; fb.waterCol = {env.waterColor, 0};
     fb.res = {float(w_), float(h_), 1.f / w_, 1.f / h_}; fb.clip = {cam.zNear, cam.zFar, env.wetness, float(frame_)};
@@ -497,6 +498,9 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     fb.zenith = {env.zenith, 0}; fb.horizon = {env.horizon, 0};
     fb.planet = {normalize(env.planetDir), env.planetSize * PI / 180};
     fb.post = {env.exposure, env.bloom, env.saturation, env.vignette};
+    const auto& ro = env.room;
+    fb.room[0] = {ro.lo, ro.on ? 1.f : 0.f}; fb.room[1] = {ro.hi, ro.bandTop}; fb.room[2] = {ro.wall, float(ro.rows)}; fb.room[3] = {ro.on ? ro.band : env.treeline, ro.on ? ro.spacing : env.treeHeight};
+    fb.room[4] = {ro.floor, ro.halfWidth}; fb.room[5] = {ro.ceiling, ro.halfLength}; fb.room[6] = {ro.light, ro.lampY + 100 * std::round(ro.middle * 10)}; // two numbers in one: height and middle
     auto upload = [&] {
         for (int i = 0; i < 9; i++) fb.sh[i] = sh_[i];
         glBindBuffer(GL_UNIFORM_BUFFER, frameUbo_); glBufferData(GL_UNIFORM_BUFFER, sizeof fb, &fb, GL_STREAM_DRAW); glBindBufferBase(GL_UNIFORM_BUFFER, 0, frameUbo_);
@@ -572,12 +576,21 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     pass(fog_); use("fog"); bind(0, "tDepth", depthTex_); bind(5, "tShadow", shadowTex_, GL_TEXTURE_2D_ARRAY); fullscreen();
     if (q_.reflectionSteps > 0) {
         mark("reflections");
-        pass(refl_); use("reflect"); bind(0, "tHDR", hdr_[0].tex[0]); bind(1, "tDepth", depthTex_); bind(3, "tB", gbuf_.tex[1]); fullscreen();
+        pass(refl_); use("reflect"); bind(0, "tHDR", hdr_[0].tex[0]); bind(1, "tDepth", depthTex_); bind(2, "tA", gbuf_.tex[0]); bind(3, "tB", gbuf_.tex[1]); fullscreen();
     }
     mark("water+composite");
     pass(hdr_[1]); use("composite"); bind(7, "tRefl", refl_.tex[0]);
     bind(0, "tHDR", hdr_[0].tex[0]); bind(1, "tDepth", depthTex_); bind(2, "tA", gbuf_.tex[0]); bind(3, "tB", gbuf_.tex[1]); bind(4, "tSky", skyTex_); bind(5, "tShadow", shadowTex_, GL_TEXTURE_2D_ARRAY); bind(6, "tFog", fog_.tex[0]);
     fullscreen();
+    if (!glass_.empty()) {
+        mark("glass");
+        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_SRC_ALPHA); glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
+        use("glass"); bind(0, "tDepth", depthTex_); bind(1, "tSky", skyTex_); bind(5, "tShadow", shadowTex_, GL_TEXTURE_2D_ARRAY);
+        glBindBuffer(GL_ARRAY_BUFFER, instVbo_); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(glassInst_.size() * sizeof(Instance)), glassInst_.data(), GL_STREAM_DRAW);
+        View v; for (size_t i = 0; i < glass_.size(); i++) v.batches.push_back({glass_[i].mesh, 0, i, 1});
+        drawView(v, false);
+        glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
+    }
     if (!glow_.empty()) {
         mark("glow");
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
@@ -618,7 +631,7 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     }
     mark("end");
     glDepthMask(GL_TRUE);
-    items_.clear(); singles_.clear(); lights_.clear(); text_.clear(); clips_.clear(); glow_.clear();
+    items_.clear(); singles_.clear(); lights_.clear(); text_.clear(); clips_.clear(); glow_.clear(); glass_.clear(); glassInst_.clear();
 }
 
 // ===== PNG (stored, not compressed: tiny code, no library) ===================

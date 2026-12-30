@@ -9,6 +9,12 @@ due every day, and tools and extra bays make you faster.
 
 **Free build:** no money or time. Every part is there, and changes are measured against your own car.
 
+**Your own design:** in Free build, pick Body and frame, then **Your own design**. Drag the sizes, choose the frame material,
+panels, motor, battery, controller and charger, or start from one of five plans. The page shows weight, cost, range and which
+UK approval class it lands in (light quadricycle L6e, heavy quadricycle L7e, or a full car). The Checks page says what would
+go wrong. Strength is a rough sum and prices are typical used and import ones from late 2026: read the DVSA inspection manual
+and get a qualified opinion before you build anything.
+
 ## Keys
 
 - Workshop: 1-5 pages, Tab for Work, arrows choose a part, X spread the car out, L lift, V body, Ctrl+Z and Ctrl+Y undo and

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.4
+- Garage: design your own car from scratch
+- Garage: new paint, glass and workshop
+- Engine: car paint, glass and room lights
+
 ## 0.7.3
 - Garage is now its own game too
 - Fixed: tyres were drawn inside out

@@ -46,10 +46,13 @@ void main() {
     vec3 P = worldAt(vUV, d), ray = P - uCam.xyz; float len = length(ray); ray /= len; if (d >= 1.0) len = 1e6;
     float jit = dither(gl_FragCoord.xy);
     if (PASS == 0) {
-        o = vec4(0); vec4 b = textureLod(tB, vUV, 0.0);
+        o = vec4(0); vec4 b = textureLod(tB, vUV, 0.0); float me = textureLod(tA, vUV, 0.0).a; bool paint = me < 0.5 && isPaint(me / 0.49); if (paint) b.a = 0.04;
         if (d >= 1.0 || b.a >= 0.38) return;
         vec3 N = unpackNormal(b.rgb), J = vec3(hash13(ivec3(gl_FragCoord.xy, 1)), hash13(ivec3(gl_FragCoord.xy, 2)), hash13(ivec3(gl_FragCoord.xy, 3))) - 0.5;
         vec3 h = trace(P + N * 0.002 * linearZ(d), normalize(reflect(ray, N) + J * b.a * b.a * 0.7), jit);
+        if (h.z > 0.0 && uRoom[0].w > 0.5) { // the bare walls and lamps are already in roomLight(), and smoother there
+            vec3 H = worldAt(h.xy, textureLod(tDepth, h.xy, 0.0).r), e = min(H - uRoom[0].xyz, uRoom[1].xyz - H); if (min(e.x, e.z) < 0.12 || uRoom[1].y - H.y < 0.6) { o = vec4(0); return; }
+        }
         vec3 hit = textureLod(tHDR, h.xy, 0.0).rgb; hit /= 1.0 + max(hit.r, max(hit.g, hit.b)) * 0.04;
         o = vec4(hit, 1) * h.z; return;
     }
@@ -75,9 +78,9 @@ void main() {
         float foam = clamp(shore * smoothstep(0.35, 0.62, n1 + shore * 0.25), 0.0, 1.0) * step(depth, 900.0);
         c = mix(c, (uSunCol.rgb * vis * max(uSun.y, 0.0) / PI + ambientSH(vec3(0, 1, 0))) * 0.85, foam * 0.85);
     } else if (d < 1.0 && uQuality.y > 0.0) {
-        vec4 b = textureLod(tB, vUV, 0.0);
+        vec4 b = textureLod(tB, vUV, 0.0); float me = textureLod(tA, vUV, 0.0).a; bool paint = me < 0.5 && isPaint(me / 0.49); if (paint) b.a = 0.05;
         if (b.a < 0.38) { // blend in the reflection pass, blurred more on rougher surfaces
-            vec4 a = textureLod(tA, vUV, 0.0), r = vec4(0); vec3 N = unpackNormal(b.rgb), alb = a.rgb * a.rgb, f0 = mix(vec3(0.04), alb, a.a < 0.5 ? a.a / 0.49 : 0.0);
+            vec4 a = textureLod(tA, vUV, 0.0), r = vec4(0); vec3 N = unpackNormal(b.rgb), alb = a.rgb * a.rgb, f0 = mix(vec3(0.04), alb, a.a < 0.5 ? a.a / 0.49 : 0.0); if (paint) f0 = vec3(0.045);
             vec2 px = (0.35 + b.a * 9.0) / vec2(textureSize(tRefl, 0)); float z = linearZ(d), sum = 0.0;
             for (int i = 0; i < 12; i++) {
                 float t = float(i) * 2.39996, m = sqrt(float(i) / 12.0) * 1.6; vec2 uv = vUV + vec2(cos(t), sin(t) * 1.6) * m * px;
@@ -85,7 +88,8 @@ void main() {
             }
             r /= max(sum, 1e-3);
             vec3 E = envBRDF(f0, b.a, max(dot(N, -ray), 1e-3)) * smoothstep(0.38, 0.26, b.a);
-            c = max(c + (r.rgb - textureLod(tSky, dirToUV(reflect(ray, N)), sqrt(b.a) * 7.5).rgb * 0.8 * r.a) * E, vec3(0));
+            vec3 R = reflect(ray, N), was = paint || uRoom[0].w > 0.5 ? around(tSky, P, R, b.a) : textureLod(tSky, dirToUV(R), sqrt(b.a) * 7.5).rgb * 0.8;
+            c = max(c + (r.rgb - was * r.a) * E, c * 0.25);
         }
     }
     vec4 f = vec4(0); vec2 px = 1.0 / vec2(textureSize(tFog, 0)); // small blur hides the dithering

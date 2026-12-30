@@ -81,6 +81,7 @@ void main() {
             vec3 g = vec3(bump((vLocal + vec3(e, 0, 0)) * 2.3), bump((vLocal + vec3(0, e, 0)) * 2.3), bump((vLocal + vec3(0, 0, e)) * 2.3)) - b;
             n = normalize(n - (g - n * dot(g, n)) / e * 0.22 * k);
         }
+        float near = smoothstep(14.0, 2.0, dist); if (near > 0.0) albedo *= 1.0 + (vnoise(vLocal * 95.0) - 0.5) * 0.9 * near * min(vMat.a * 2.5, 1.0); // grit you can see up close
         rough = clamp(rough + (b - 0.5) * 0.25 * vMat.a, 0.05, 1.0);
     }
     if (uClip.z > 0.0 && n.y > 0.8) { // rain: puddles collect in noise shaped dips on flat ground

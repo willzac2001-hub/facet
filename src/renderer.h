@@ -38,6 +38,12 @@ struct Environment {
     bool skyOverFrames = false; // for a moving sun: rebuild the sky a strip at a time instead of all at once
     float shadowDistance = 260;
     bool shadows = true;
+    float shadowSoft = 0; // metres of blur along shadow edges, on top of the usual sharp ones
+    vec3 treeline{0, 0, 0}; float treeHeight = 0; // what shiny car paint and glass reflect along the horizon outdoors
+    struct Room { // indoors: a box with strip lights that light the scene and show up in every reflection
+        bool on = false; vec3 lo{-5, 0, -5}, hi{5, 3, 5}, wall{0.3f, 0.3f, 0.3f}, band{0.1f, 0.1f, 0.1f}, floor{0.1f, 0.1f, 0.1f}, ceiling{0.2f, 0.2f, 0.2f}, light{1, 1, 1};
+        float bandTop = 0, spacing = 2, halfWidth = 0.1f, halfLength = 2, lampY = 2.9f, middle = 0; int rows = 3;
+    } room;
     vec3 sunDir() const { float e = sunElevation * PI / 180, a = sunAzimuth * PI / 180; return {std::cos(e) * std::sin(a), std::sin(e), -std::cos(e) * std::cos(a)}; }
 };
 
@@ -93,6 +99,7 @@ public:
     // The instance array must stay alive until render() returns.
     void draw(const MeshRef& m, const Instance* inst, size_t count, bool shadows = true);
     void draw(const MeshRef& m, const Instance& inst = {}, bool shadows = true);
+    void glass(const MeshRef& m, const Instance& i) { if (m) { glass_.push_back({m.get(), nullptr, 0, 1, false}); glassInst_.push_back(i); } } // see-through and reflecting; colour alpha is how much of it is there
     void light(const PointLight& l) { lights_.push_back(l); }
 
     // Glowing, see-through light added on top of the 3D scene. Colours can go well above 1.
@@ -157,7 +164,7 @@ private:
     Target gbuf_, ao_[2], hdr_[2], fog_, refl_, ldr_;
     std::vector<Target> bloom_;
     MeshRef sphere_;
-    std::vector<Item> items_;
+    std::vector<Item> items_, glass_; std::vector<Instance> glassInst_;
     std::vector<Instance> singles_, stream_;
     std::vector<PointLight> lights_;
     std::vector<float> text_, glow_;

@@ -54,15 +54,23 @@ void main() {
     vec4 a = texture(tA, vUV), b = texture(tB, vUV);
     vec3 N = unpackNormal(b.rgb), albedo = a.rgb * a.rgb;
     float rough = b.a, metal = a.a < 0.5 ? a.a / 0.49 : 0.0, em = a.a > 0.5 ? (a.a - 0.51) / 0.49 : 0.0;
+    bool paint = isPaint(metal), indoors = uRoom[0].w > 0.5;
     vec3 f0 = mix(vec3(0.04), albedo, metal), diff = albedo * (1.0 - metal);
+    if (paint) { f0 = albedo * 0.55 + 0.015; diff = albedo * 0.62; rough = 0.42; }
     float z = linearZ(d), ao = texture(tAO, vUV).r, nv = max(dot(N, V), 1e-3);
-    float vis = dot(N, uSun.xyz) > 0.0 ? sunVisibility(P, N, z, int(uQuality.x), dither(gl_FragCoord.xy)) : 0.0;
+    float vis = dot(N, uSun.xyz) > (indoors ? -0.4 : 0.0) ? sunVisibility(P, N, z, int(uQuality.x), dither(gl_FragCoord.xy)) : 0.0;
     vec3 c = brdf(N, V, uSun.xyz, diff, f0, rough) * uSunCol.rgb * vis;
     vec3 aoc = mix(vec3(ao), vec3(1), (1.0 - ao) * diff * 0.6); // bright surfaces bounce light back into creases
     c += diff * ambientSH(N) * aoc;
+    float open = 1.0;
+    if (indoors) { open = mix(1.0, vis, smoothstep(-0.2, 0.5, N.y)); c += diff / PI * stripDiffuse(P, N) * mix(vec3(0.16), vec3(1), open) * mix(vec3(1), aoc, 0.6); open = 0.35 + 0.65 * open; }
     vec3 R = reflect(-V, N);
     float so = clamp(pow(nv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
-    c += textureLod(tSky, dirToUV(R), sqrt(rough) * 7.5).rgb * envBRDF(f0, rough, nv) * so * smoothstep(-0.3, 0.1, R.y + uSkyA.x);
+    if (paint) { // light passes through the lacquer twice, and the lacquer itself is a clear mirror
+        vec3 F = fresnel(vec3(0.045), nv); float ho = clamp(ao * 1.6 - 0.1, 0.0, 1.0);
+        c += around(tSky, P, R, rough) * envBRDF(f0, rough, nv) * so; c *= 1.0 - F;
+        c += around(tSky, P, R, 0.05) * F * ho + brdf(N, V, uSun.xyz, vec3(0), vec3(0.045), 0.10) * uSunCol.rgb * vis;
+    } else c += (indoors ? roomLight(P, R, rough) * open : textureLod(tSky, dirToUV(R), sqrt(rough) * 7.5).rgb * smoothstep(-0.3, 0.1, R.y + uSkyA.x)) * envBRDF(f0, rough, nv) * so;
     // light bounced up from sunlit ground nearby, a cheap stand-in for global illumination
     c += diff * uSunCol.rgb * max(uSun.y, 0.0) * 0.022 * (0.5 - 0.5 * N.y) * ao * uSun.w;
     c += albedo * em * em * 26.0;

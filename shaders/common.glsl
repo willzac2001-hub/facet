@@ -19,6 +19,7 @@ layout(std140) uniform Frame {
     vec4 uZenith, uHorizon;
     vec4 uPlanet;      // xyz direction, w = angular radius (0 = none)
     vec4 uPost;        // exposure, bloom, saturation, vignette
+    vec4 uRoom[7];     // see Environment::Room; [0].w = 1 indoors
     vec4 uSH[9];
 };
 float sq(float x) { return x * x; }
@@ -72,6 +73,37 @@ vec3 envBRDF(vec3 f0, float rough, float nv) { // Karis' fit
     vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
     return f0 * ab.x + ab.y;
 }
+float over(float x, float half_, float w) { return (clamp(x + half_, -w, w) - clamp(x - half_, -w, w)) / (2.0 * w); } // share of a blurred spot that falls on a strip
+vec3 roomLight(vec3 P, vec3 R, float rough) { // what a reflected ray sees indoors: walls, floor, and strip lights with exactly the right position
+    vec3 iv = 1.0 / (R + vec3(equal(R, vec3(0))) * 1e-5), t3 = max((uRoom[0].xyz - P) * iv, (uRoom[1].xyz - P) * iv); float t = max(min(t3.x, min(t3.y, t3.z)), 0.0);
+    vec3 H = P + R * t; float a = rough * rough, w = t * a * 1.5 + 0.02; vec3 c;
+    float lampY = mod(uRoom[6].w + 5000.0, 100.0), mid = floor((uRoom[6].w + 5000.0) / 100.0) * 0.1 - 5.0;
+    vec3 side = mix(uRoom[3].rgb, uRoom[2].rgb, smoothstep(-w, w, H.y - uRoom[1].w)); side *= 0.75 + 0.5 * smoothstep(0.0, lampY, H.y);
+    float up = smoothstep(-w - 0.02, w + 0.02, H.y - uRoom[1].y + 0.05 + w), dn = smoothstep(w + 0.02, -w - 0.02, H.y - uRoom[0].y - 0.05 - w);
+    c = mix(mix(side, uRoom[5].rgb, up), uRoom[4].rgb, dn);
+    if (R.y > 0.0 && P.y < lampY) {
+        float s = (lampY - P.y) / R.y; vec2 q = P.xz + R.xz * s; float ww = s * a * 1.5 / max(R.y, 0.2) + 0.02, z = over(q.y - mid, uRoom[5].w, ww), n = uRoom[2].w, sum = 0.0;
+        if (z > 0.0) for (float i = 0.0; i < n; i++) sum += over(q.x - (i - (n - 1.0) * 0.5) * uRoom[3].w, uRoom[4].w, ww);
+        c += uRoom[6].rgb * sum * z * smoothstep(0.0, 0.05, R.y);
+    }
+    return c;
+}
+vec3 stripDiffuse(vec3 P, vec3 N) { // light arriving from the strips, each solved exactly as a line
+    float lampY = mod(uRoom[6].w + 5000.0, 100.0), mid = floor((uRoom[6].w + 5000.0) / 100.0) * 0.1 - 5.0, n = uRoom[2].w, sum = 0.0;
+    for (float i = 0.0; i < n; i++) {
+        vec3 D = vec3((i - (n - 1.0) * 0.5) * uRoom[3].w - P.x, lampY - P.y, 0.0); if (D.y < 0.02) continue; float h2 = dot(D, D), a = mid - uRoom[5].w - P.z, b = mid + uRoom[5].w - P.z, ra = inversesqrt(h2 + a * a), rb = inversesqrt(h2 + b * b);
+        sum += max(dot(N, D) * (b * rb - a * ra) / h2 + N.z * (ra - rb), 0.0) * D.y / sqrt(h2);
+    }
+    return uRoom[6].rgb * sum * uRoom[4].w * 2.0;
+}
+vec3 around(sampler2D sky, vec3 P, vec3 R, float rough) { // surroundings as seen in lacquer and glass
+    if (uRoom[0].w > 0.5) return roomLight(P, R, rough);
+    vec3 s = textureLod(sky, dirToUV(vec3(R.x, max(R.y, 0.015), R.z)), sqrt(rough) * 6.0).rgb, light = uSunCol.rgb * max(uSun.y, 0.0) / PI + ambientSH(vec3(0, 1, 0));
+    if (uRoom[3].w <= 0.0) return s * smoothstep(-0.3, 0.1, R.y + uSkyA.x);
+    float az = atan(R.z, R.x), h = uRoom[3].w * (0.55 + 0.65 * vnoise(vec3(az * 7.0, P.x * 0.09, P.z * 0.09)) + 0.25 * vnoise(vec3(az * 31.0, P.x * 0.3, P.z * 0.3))), w = 0.02 + rough;
+    return mix(mix(light * vec3(0.055, 0.056, 0.058), light * uRoom[3].rgb, smoothstep(-0.05 - w, 0.02, R.y)), s, smoothstep(h - w, h + w, R.y));
+}
+bool isPaint(float metal) { return abs(metal - 0.12) < 0.006; } // car paint is marked by this exact metal value: colour underneath, clear lacquer on top
 #ifdef VS_FULLSCREEN
 out vec2 vUV;
 void main() { vUV = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(vUV * 2.0 - 1.0, 0, 1); }
