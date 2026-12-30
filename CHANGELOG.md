@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.5
+- Garage: bikes and lift-out batteries
+- Garage: batteries drain and recharge
+- Garage: home-made builds in career
+
 ## 0.7.4
 - Garage: design your own car from scratch
 - Garage: new paint, glass and workshop
