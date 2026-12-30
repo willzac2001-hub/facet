@@ -1,7 +1,11 @@
 // PASS 0: bloom mix, filmic tone curve, grading. PASS 1: FXAA edge smoothing.
 #ifdef FS
 in vec2 vUV; out vec4 o;
-uniform sampler2D tHDR, tBloom;
+uniform sampler2D tHDR, tBloom; uniform float uSharp;
+vec3 crisp(vec3 c, vec2 p) { // when the picture is enlarged to the window, bring edges back without halos
+    if (uSharp <= 0.0) return c; vec3 a = texture(tHDR, vUV + vec2(p.x, 0)).rgb, b = texture(tHDR, vUV - vec2(p.x, 0)).rgb, d = texture(tHDR, vUV + vec2(0, p.y)).rgb, e = texture(tHDR, vUV - vec2(0, p.y)).rgb;
+    vec3 lo = min(c, min(min(a, b), min(d, e))), hi = max(c, max(max(a, b), max(d, e))); return clamp(c + (c - (a + b + d + e) * 0.25) * uSharp, lo, hi);
+}
 vec3 aces(vec3 c) { // Stephen Hill's fit
     c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
     c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
@@ -19,11 +23,11 @@ void main() {
     vec2 p = 1.0 / vec2(textureSize(tHDR, 0)); vec4 m = texture(tHDR, vUV);
     float nw = texture(tHDR, vUV + vec2(-1, -1) * p).a, ne = texture(tHDR, vUV + vec2(1, -1) * p).a, sw = texture(tHDR, vUV + vec2(-1, 1) * p).a, se = texture(tHDR, vUV + vec2(1, 1) * p).a;
     float lo = min(m.a, min(min(nw, ne), min(sw, se))), hi = max(m.a, max(max(nw, ne), max(sw, se)));
-    if (hi - lo < max(0.04, hi * 0.1)) { o = vec4(m.rgb, 1); return; }
+    if (hi - lo < max(0.04, hi * 0.1)) { o = vec4(crisp(m.rgb, p), 1); return; }
     vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * 0.03125, 0.0078)), -8.0, 8.0) * p;
     vec4 a = 0.5 * (texture(tHDR, vUV + dir * (1.0 / 3.0 - 0.5)) + texture(tHDR, vUV + dir * (2.0 / 3.0 - 0.5)));
     vec4 b = a * 0.5 + 0.25 * (texture(tHDR, vUV - dir * 0.5) + texture(tHDR, vUV + dir * 0.5));
-    o = vec4(b.a < lo || b.a > hi ? a.rgb : b.rgb, 1);
+    o = vec4(crisp(b.a < lo || b.a > hi ? a.rgb : b.rgb, p), 1);
 }
 #endif

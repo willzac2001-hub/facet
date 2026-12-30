@@ -16,3 +16,6 @@
 /dust-and-blades.save.*
 /garage.save
 /build-sheet.txt
+/career.save*
+/*.settings
+/dist-garage/

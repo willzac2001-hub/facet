@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.3
+- Garage is now its own game too
+- Fixed: tyres were drawn inside out
+- Sharper cars, and headlights with lenses
+
 ## 0.7.2
 - Garage: a long flat motorway, for top speed
 - Undo and Redo buttons, Ctrl+Z and Ctrl+Y

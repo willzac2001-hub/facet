@@ -62,6 +62,16 @@ std::string sha256(const std::string& in) {
 }
 
 // ===== fetching ==============================================================
+#ifndef FACET_PROGRAM
+#define FACET_PROGRAM "facet"
+#endif
+#ifdef FACET_GAME // a game has its own shelf in the same repo, so Facet and the game update separately
+static std::string newestUrl(const std::string& base) { return base + "/download/" FACET_GAME "-latest/"; }
+static std::string buildUrl(const std::string& base, const std::string&) { return newestUrl(base); }
+#else
+static std::string newestUrl(const std::string& base) { return base + "/latest/download/"; }
+static std::string buildUrl(const std::string& base, const std::string& v) { return base + "/download/v" + v + "/"; }
+#endif
 static std::string baseUrl() {
     const char* e = getenv("FACET_UPDATE_URL"); // for testing
     return e && *e ? e : "https://github.com/" FACET_REPO "/releases";
@@ -137,9 +147,9 @@ bool unpack(const std::string& k, const std::string& to, std::string& error) {
     }
 }
 #ifdef _WIN32
-static const char* kExe = "facet.exe"; static const char* kOld = "facet.old.exe"; static const char* kPackage = "facet-windows.pkg";
+static const char* kExe = FACET_PROGRAM ".exe"; static const char* kOld = FACET_PROGRAM ".old.exe"; static const char* kPackage = FACET_PROGRAM "-windows.pkg";
 #else
-static const char* kExe = "facet"; static const char* kOld = "facet.old.exe"; static const char* kPackage = "facet-linux.pkg";
+static const char* kExe = FACET_PROGRAM; static const char* kOld = FACET_PROGRAM ".old.exe"; static const char* kPackage = FACET_PROGRAM "-linux.pkg";
 #endif
 
 static bool copyFile(const fs::path& a, const fs::path& b) { std::string s; return readAll(a, s) && writeAll(b, s); } // fs::copy_file can't overwrite with some Windows compilers
@@ -180,7 +190,7 @@ bool Updater::gitCopy() const { std::error_code e; return fs::exists(fs::path(ro
 void Updater::check() {
     { std::lock_guard l(s_->m); if (s_->st.state == State::Checking || s_->st.state == State::Downloading || s_->st.state == State::Ready) return; s_->st = {}; s_->st.state = State::Checking; }
     std::thread([s = s_] { // detached and self contained, so quitting never waits for the network
-        std::string t, err; bool ok = fetch(baseUrl() + "/latest/download/version.txt", t, err, nullptr);
+        std::string t, err; bool ok = fetch(newestUrl(baseUrl()) + "version.txt", t, err, nullptr);
         std::lock_guard l(s->m); Status& st = s->st;
         if (!ok) { st.state = State::Failed; st.error = err; return; }
         std::istringstream in(t); std::string line;
@@ -201,7 +211,7 @@ void Updater::download() {
     std::string ver;
     { std::lock_guard l(s_->m); if (s_->st.state != State::Available) return; s_->st.state = State::Downloading; ver = s_->st.version; s_->bytes = 0; }
     std::thread([s = s_, root = root_, ver] {
-        std::string data, err; bool ok = fetch(baseUrl() + "/download/v" + ver + "/" + kPackage, data, err, &s->bytes);
+        std::string data, err; bool ok = fetch(buildUrl(baseUrl(), ver) + kPackage, data, err, &s->bytes);
         std::string want; { std::lock_guard l(s->m); want = s->hash; }
         if (ok && sha256(data) != want) { ok = false; err = "The download doesn't match what was published, so it was thrown away"; }
         fs::path tmp = fs::path(root) / "update.tmp"; std::error_code e; fs::remove_all(tmp, e);

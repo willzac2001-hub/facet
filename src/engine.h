@@ -24,6 +24,15 @@ struct Input {
     bool pressed(int k) const { return hit[k]; }
 };
 
+struct Display { // used by games made with Facet, and saved for them
+    int fullscreen = 1, vsync = 1, quality = -1, fps = 60; // quality -1: choose from the graphics card. fps: what automatic resolution aims for
+    float scale = 0;                                       // 0 automatic, otherwise 0.5 to 1.5 times the screen
+};
+#ifdef FACET_GAME
+constexpr bool isGame = true;
+#else
+constexpr bool isGame = false; // true in a game's own program, false in Facet itself
+#endif
 class Engine;
 class Demo {
 public:
@@ -65,6 +74,8 @@ public:
     void quit(bool startAgain = false) { quit_ = true; again_ = startAgain; }
     std::unique_ptr<Updater> updater;       // looks for a newer build at start
     void updateNow() { updating_ = true; if (updater->status().state == Updater::State::Failed) updater->check(); } // fetch, install and come back to this demo
+    Display display; void applyDisplay(bool save = true);
+    float gpuMs() const { return gpu_; } float framesPerSecond() const { return fps_; }
     int quality() const { return quality_; }
     void setQuality(int q) { quality_ = q; renderer.setQuality(Quality::preset(q)); }
     // Ray through the mouse cursor (or the screen centre while looking around).
@@ -79,6 +90,8 @@ private:
     void readPad();
     float rumbleLeft_ = 0;
     void updateCard(bool clicks);
+    void autoScale(float dt);
+    float gpu_ = 0, fps_ = 60, scaleWait_ = 1.5f; int back_[4] = {60, 60, 1600, 900}; bool full_ = false;
     bool updating_ = false, later_ = false; float card_[6] = {};
     bool switch_ = false, quit_ = false, again_ = false;
     GLFWwindow* win_ = nullptr;

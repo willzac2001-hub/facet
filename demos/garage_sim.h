@@ -17,11 +17,12 @@ struct Tune { // the sliders
     template <class F> void each(F f) { f("rim", rim); f("rim-width", rimWidth); f("tyre", tyre); f("profile", profile); f("press-f", pressF); f("press-r", pressR); f("height", height); f("rate", rate); f("damp", damp); f("bias", bias); f("camber", camber); f("final", final_); f("boost", boost); f("people", people); f("luggage", luggage); }
 };
 struct Build {
-    std::string name = "My car"; const Part* part[Slots] = {}; Tune tune; float paint[3] = {0.05f, 0.17f, 0.42f}; float miles = 8000, pence[3] = {148, 180, 27}; // petrol and diesel a litre, electricity a kWh
+    std::string name = "My car"; const Part* part[Slots] = {}; Tune tune; float wear[Slots]; /* 1 new, 0 worn out */ float paint[3] = {0.05f, 0.17f, 0.42f}; float miles = 8000, pence[3] = {148, 180, 27}; // petrol and diesel a litre, electricity a kWh
+    Build() { std::fill(wear, wear + Slots, 1.f); }
     const ShellDef& shell() const { return shellDef(part[Shell] ? part[Shell]->id : "fiesta"); }
     const EngineDef* engine() const { return part[EngineS] ? engineDef(part[EngineS]->id) : nullptr; }
     int car() const { return part[Shell] ? part[Shell]->cars : ForFiesta; }
-    std::string text() const { std::ostringstream o; o << "build " << name << '\n'; for (int i = 0; i < Slots; i++) o << "part " << i << ' ' << (part[i] ? part[i]->id : "-") << '\n'; Tune t = tune; t.each([&](const char* n, float& v) { o << "tune " << n << ' ' << v << '\n'; }); o << "paint " << paint[0] << ' ' << paint[1] << ' ' << paint[2] << "\nuse " << miles << ' ' << pence[0] << ' ' << pence[1] << ' ' << pence[2] << "\nend\n"; return o.str(); }
+    std::string text() const { std::ostringstream o; o << "build " << name << '\n'; for (int i = 0; i < Slots; i++) o << "part " << i << ' ' << (part[i] ? part[i]->id : "-") << '\n'; Tune t = tune; t.each([&](const char* n, float& v) { o << "tune " << n << ' ' << v << '\n'; }); for (int i = 0; i < Slots; i++) if (wear[i] < 0.999f) o << "wear " << i << ' ' << wear[i] << '\n'; o << "paint " << paint[0] << ' ' << paint[1] << ' ' << paint[2] << "\nuse " << miles << ' ' << pence[0] << ' ' << pence[1] << ' ' << pence[2] << "\nend\n"; return o.str(); }
 };
 inline Build standard(const std::string& id) {
     const ShellDef& s = shellDef(id); Build b; for (int i = 0; i < Slots; i++) b.part[i] = s.stock[i] ? find(s.stock[i]) : nullptr;
@@ -33,6 +34,7 @@ inline bool readBuild(std::istream& in, Build& b) { // unknown lines and parts a
         if (w == "build") { b.name.clear(); std::getline(l >> std::ws, b.name); if (b.name.size() > 28) b.name.resize(28); }
         else if (w == "part") { int s; std::string id; if (l >> s >> id && s >= 0 && s < Slots) { const Part* p = id == "-" ? nullptr : find(id); if (id == "-" || (p && p->slot == s)) b.part[s] = p; } }
         else if (w == "tune") { std::string n; float x; if (l >> n >> x && std::isfinite(x)) b.tune.each([&](const char* m, float& v) { if (n == m) v = x; }); }
+        else if (w == "wear") { int s; float x; if (l >> s >> x && s >= 0 && s < Slots && std::isfinite(x)) b.wear[s] = clamp(x, 0, 1); }
         else if (w == "paint") l >> b.paint[0] >> b.paint[1] >> b.paint[2]; else if (w == "use") { l >> b.miles >> b.pence[0] >> b.pence[1] >> b.pence[2]; }
     } return false;
 }
@@ -117,7 +119,10 @@ inline Spec assemble(const Build& b) {
     float hub = 11, brake = P(Brakes) ? P(Brakes)->mass : 0; s.unsprungF = s.wheelMass + hub + brake * 0.31f; s.unsprungR = s.wheelMass + hub * 0.9f + brake * 0.19f; if (std::string(sh.id) == "jimny") { s.unsprungF += 28; s.unsprungR += 26; } float mf = sh.kerb * sh.front / 2 - 30, mr = sh.kerb * (1 - sh.front) / 2 - 28, rate = val(Springs, "rate", 0.05f) * t.rate, damp = val(Springs, "damp", 0.02f) * (val(Springs, "adjust") > 0 ? t.damp : 1);
     float wf = 2 * PI * sh.rideF, wr = 2 * PI * sh.rideR; s.kF = mf * wf * wf * rate; s.kR = mr * wr * wr * rate; s.cF = 2 * sh.damping * mf * wf * damp; s.cR = 2 * sh.damping * mr * wr * damp; s.sharp = val(Springs, "sharp", 1); s.barF = 11500 * sh.roll * val(Bars, "f"); s.barR = 7500 * sh.roll * val(Bars, "r"); s.tyreK = 165000 * std::pow(p / 33, 0.8f) * std::pow(t.tyre / 205, 0.4f) * std::pow(45 / std::max(20.f, t.profile), 0.45f) * val(Tyres, "soft", 1);
     float bn = val(Brakes, "nm"); s.brakeF = bn * t.bias; s.brakeR = bn * (1 - t.bias); s.brakeHeat = val(Brakes, "heat", 10); s.pad = val(Brakes, "pad", 1); s.steer = sh.lock - std::max(0.f, t.tyre - sh.tyreWidth) * 0.05f - std::max(0.f, tyreRadius(t) - r0) * 90; s.stop = val(Battery, "stop") * (elec ? 0 : 1);
-    s.db = val(Intake, "db", P(Intake) ? 0 : 4) + val(Cat, "db", P(Cat) ? 0 : 14) + val(Exhaust, "db", P(Exhaust) ? 0 : 12); s.seat = val(Seats, "seat", 1.5f); s.drives = s.missing.empty(); return s;
+    s.db = val(Intake, "db", P(Intake) ? 0 : 4) + val(Cat, "db", P(Cat) ? 0 : 14) + val(Exhaust, "db", P(Exhaust) ? 0 : 12); s.seat = val(Seats, "seat", 1.5f); { // worn parts do their job less well
+        auto bad = [&](int k) { return P(k) ? 1 - b.wear[k] : 0.f; }; if (e) { M.limitT *= 1 - 0.32f * bad(EngineS); M.limitP *= 1 - 0.38f * bad(EngineS); M.eta *= 1 - 0.10f * bad(EngineS) - 0.05f * bad(Intake); M.rel *= (1 - 0.18f * bad(Intake)) * (1 - 0.30f * bad(Cat)); M.maxFlow *= (1 - 0.62f * bad(Turbo)) * (1 - 0.30f * bad(Cat)) * (1 - 0.15f * bad(Intake)); M.pr = 1 + (M.pr - 1) * (1 - 0.55f * bad(Turbo)); M.lag *= 1 + 2 * bad(Turbo); M.coolEff *= 1 - 0.65f * bad(Cooler); M.soak *= 1 + 1.5f * bad(Cooler); M.cool *= 1 - 0.7f * bad(Radiator); if (!M.turbo) M.limitP *= (1 - 0.15f * bad(Cat)) * (1 - 0.10f * bad(Intake)); if (M.ok) M.tables(); }
+        s.clutch *= 1 - 0.60f * bad(Clutch); s.shift *= 1 + 1.2f * bad(Gearbox); s.eff -= 0.05f * bad(Gearbox); float d = 1 - 0.80f * bad(Springs); s.cF *= d; s.cR *= d; s.barF *= 1 - 0.5f * bad(Bars); s.barR *= 1 - 0.5f * bad(Bars); s.brakeF *= 1 - 0.55f * bad(Brakes); s.brakeR *= 1 - 0.55f * bad(Brakes); s.pad *= 1 - 0.3f * bad(Brakes); s.dry *= 1 - 0.14f * bad(Tyres); s.wet *= 1 - 0.38f * bad(Tyres); s.db += 11 * bad(Exhaust) + 1.5f * bad(Springs) + 2 * bad(Bars); s.seat *= 1 + 0.2f * bad(Seats); if (bad(Battery) > 0.5f) s.stop = 0; }
+    s.drives = s.missing.empty(); return s;
 }
 
 // ===== tests, done on paper instead of on the road ============================
@@ -186,7 +191,7 @@ struct Bill { float parts = 0, hours = 0; struct Line { std::string name; float 
 inline float partPrice(const Part& p, const Tune& t) { if (p.slot == Rims) return p.price * std::pow(t.rim / 17, 1.5f); if (p.slot == Tyres) return p.price * std::pow(t.rim / 17, 1.6f) * t.tyre / 205; return p.price; }
 inline Bill bill(const Build& now, const Build& was) {
     Bill b; auto add = [&](std::string n, float p, float h) { b.parts += p; b.hours += h; b.lines.push_back({std::move(n), p, h}); }; bool sameCar = now.part[Shell] == was.part[Shell];
-    for (int i = 1; i < Slots; i++) { const Part* p = now.part[i]; const Tune &a = now.tune, &o = was.tune; bool size = (i == Rims && (a.rim != o.rim || a.rimWidth != o.rimWidth)) || (i == Tyres && (a.rim != o.rim || a.tyre != o.tyre || a.profile != o.profile)); if (sameCar && p == was.part[i] && !size) continue; if (!sameCar) { Build st = standard(now.shell().id); if (st.part[i] == p && !size) continue; } if (p) add(p->name, partPrice(*p, now.tune), p->hours); else if (was.part[i]) add(std::string("Remove: ") + was.part[i]->name, 0, was.part[i]->hours * 0.5f); }
+    for (int i = 1; i < Slots; i++) { const Part* p = now.part[i]; const Tune &a = now.tune, &o = was.tune; bool size = (i == Rims && (a.rim != o.rim || a.rimWidth != o.rimWidth)) || (i == Tyres && (a.rim != o.rim || a.tyre != o.tyre || a.profile != o.profile)); if (sameCar && p == was.part[i] && !size && now.wear[i] <= was.wear[i] + 0.01f) continue; if (!sameCar) { Build st = standard(now.shell().id); if (st.part[i] == p && !size) continue; } if (p) add(p->name, partPrice(*p, now.tune), p->hours); else if (was.part[i]) add(std::string("Remove: ") + was.part[i]->name, 0, was.part[i]->hours * 0.5f); }
     const Part *e = now.part[EngineS], *d = now.part[Drive]; if (e && !(int(e->get("home")) & now.car())) add("Engine swap extras: mounts, wiring, adaptor plate, driveshafts", now.engine()->kind == Electric ? 1800.f : 1600.f, 45); if (d && d != find(now.shell().stock[Drive]) && int(d->get("home")) != ForAll) add("Fabrication for different driven wheels", 900, 30); if (now.tune.final_ != was.tune.final_ && now.part[Gearbox] == was.part[Gearbox]) add("Different final drive gears", 320, 8); return b;
 }
 inline std::string say(const char* f, ...) { char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); return b; }

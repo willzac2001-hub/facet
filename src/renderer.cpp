@@ -169,6 +169,7 @@ void Renderer::setQuality(const Quality& q) {
     skyKey_.clear();
     if (winW_) makeTargets();
 }
+std::string Renderer::card() const { auto s = reinterpret_cast<const char*>(glGetString(GL_RENDERER)); return s ? s : ""; }
 void Renderer::freeTargets() {
     auto kill = [](Target& t) { if (!t.fbo) return; glDeleteFramebuffers(1, &t.fbo); glDeleteTextures(int(t.tex.size()), t.tex.data()); t = {}; };
     for (Target* t : {&gbuf_, &ao_[0], &ao_[1], &hdr_[0], &hdr_[1], &fog_, &refl_, &ldr_}) kill(*t);
@@ -597,7 +598,7 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, winW_, winH_);
     if (vw_ != winW_ || vh_ != winH_) { glClearColor(0.05f, 0.05f, 0.055f, 1); glClear(GL_COLOR_BUFFER_BIT); }
     glViewport(vx_, winH_ - vy_ - vh_, vw_, vh_);
-    use("fxaa"); bind(0, "tHDR", ldr_.tex[0]); fullscreen();
+    use("fxaa"); bind(0, "tHDR", ldr_.tex[0]); glUniform1f(cur_->at("uSharp"), q_.renderScale < 0.985f ? 0.55f : 0.f); fullscreen();
     glViewport(0, 0, winW_, winH_);
     if (!text_.empty()) {
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

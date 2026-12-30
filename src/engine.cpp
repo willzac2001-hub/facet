@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 #ifdef _WIN32 // laptops with two GPUs: ask for the fast one
 extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1; __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }
@@ -64,7 +65,7 @@ void Engine::load(int i) {
     env = {}; camera = {}; time = 0; touring = true; moveSpeed = 12; renderer.wireframe = false;
     demo_.reset(demoList()[index_].create());
     demo_->init(*this);
-    glfwSetWindowTitle(win_, (std::string("Facet - ") + demoList()[index_].title).c_str());
+    glfwSetWindowTitle(win_, (isGame ? std::string(demoList()[index_].title) : std::string("Facet - ") + demoList()[index_].title).c_str());
 }
 
 static int updateTool(const std::string& shaders, bool back) { // the same thing without the editor
@@ -122,6 +123,18 @@ void Engine::drawHud(float fps) {
     renderer.text(14 * k, float(renderer.height()) - 22 * k, common, {0.75f, 0.8f, 0.85f, 1}, k);
 }
 
+// ---- display settings for games: borderless full screen, and a resolution that keeps the frame rate up
+void Engine::applyDisplay(bool save) {
+    Display& d = display; int q = d.quality; if (q < 0) { std::string c = renderer.card(); auto has = [&](const char* s) { return c.find(s) != std::string::npos; }; q = has("RTX") || has("RX 6") || has("RX 7") || has("RX 9") ? 3 : has("llvmpipe") || has("Intel") ? 1 : 2; }
+    if (q != quality_ || scaleWait_ > 1.4f) { quality_ = q; Quality k = Quality::preset(q); k.renderScale = d.scale > 0 ? d.scale : renderer.scale() > 1.01f ? 1.f : renderer.scale(); renderer.setQuality(k); } else if (d.scale > 0) renderer.setScale(d.scale);
+    glfwSwapInterval(d.vsync ? 1 : 0); if (bool(d.fullscreen) != full_ && shotTime < 0) { full_ = d.fullscreen; if (full_) { glfwGetWindowPos(win_, &back_[0], &back_[1]); glfwGetWindowSize(win_, &back_[2], &back_[3]); GLFWmonitor* m = glfwGetPrimaryMonitor(); int n = 0; GLFWmonitor** all = glfwGetMonitors(&n); for (int i = 0; i < n; i++) { int x, y; glfwGetMonitorPos(all[i], &x, &y); const GLFWvidmode* v = glfwGetVideoMode(all[i]); if (v && back_[0] + back_[2] / 2 >= x && back_[0] + back_[2] / 2 < x + v->width && back_[1] + back_[3] / 2 >= y && back_[1] + back_[3] / 2 < y + v->height) m = all[i]; } if (m) if (const GLFWvidmode* v = glfwGetVideoMode(m)) { glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE); glfwSetWindowMonitor(win_, m, 0, 0, v->width, v->height, v->refreshRate); glfwSwapInterval(d.vsync ? 1 : 0); } } else glfwSetWindowMonitor(win_, nullptr, std::max(20, back_[0]), std::max(40, back_[1]), back_[2], back_[3], GLFW_DONT_CARE); }
+    scaleWait_ = 1.2f; if (save && shotTime < 0) { std::ofstream o(std::filesystem::path(root) / "display.settings"); o << "fullscreen " << d.fullscreen << "\nvsync " << d.vsync << "\nquality " << d.quality << "\nfps " << d.fps << "\nscale " << d.scale << '\n'; }
+}
+void Engine::autoScale(float dt) { // once a second: is the graphics card early or late?
+    float ms = 0; for (auto& [n, t] : renderer.stats.gpuMs) ms += t; gpu_ += (ms - gpu_) * std::min(1.f, dt * 4); if (display.scale > 0 || shotTime >= 0 || (scaleWait_ -= dt) > 0) return; scaleWait_ = 1; float aim = 1000.f / float(std::max(30, display.fps)) * 0.86f, now = renderer.scale(), px = float(renderer.width()) * float(renderer.height()), top = px > 6e6f ? 1.f : px > 3e6f ? 1.2f : 1.5f; if (gpu_ < 0.05f) return;
+    float want = now; if (gpu_ > aim) want = now * std::sqrt(aim / gpu_) * 0.98f; else if (gpu_ < aim * 0.74f) want = now * std::min(1.12f, std::sqrt(aim * 0.90f / gpu_)); want = clamp(std::round(want * 40) / 40, 0.5f, top); if (std::fabs(want - now) > 0.02f) renderer.setScale(want);
+}
+
 // A small card that offers a new build in any demo. One click does the lot.
 void Engine::updateCard(bool clicks) {
     using S = Updater::State; auto st = updater->status(); bool editor = demo_->ownsScreen();
@@ -139,7 +152,7 @@ void Engine::updateCard(bool clicks) {
     card_[3] = 0; bool busy = updating_ && (st.state == S::Downloading || st.state == S::Checking || st.state == S::Ready), failed = updating_ && st.state == S::Failed;
     if (editor || later_ || !(st.state == S::Available || busy || failed)) return;
     float k = renderer.uiScale, was = k; if (k < 0.8f) k = 0.8f; renderer.uiScale = k; float W = float(renderer.width()) / k;
-    std::string s = failed ? "Update failed: " + st.error : busy ? st.state == S::Ready ? "Installing..." : "Updating... " + std::to_string(st.bytes / 1000000) + "." + std::to_string(st.bytes / 100000 % 10) + " MB" : "Facet " + st.version + " is out", b = failed ? "Try again" : captureMouse ? "F9 to update" : "Update now";
+    std::string s = failed ? "Update failed: " + st.error : busy ? st.state == S::Ready ? "Installing..." : "Updating... " + std::to_string(st.bytes / 1000000) + "." + std::to_string(st.bytes / 100000 % 10) + " MB" : (isGame ? "Version " : "Facet ") + st.version + " is out", b = failed ? "Try again" : captureMouse ? "F9 to update" : "Update now";
     float tw = float(s.size()) * 9 + 20, bw = busy ? 0 : float(b.size()) * 9 + 24, lw = busy ? 0 : 64, w = tw + bw + lw + 8, x = (W - w) / 2, y = 52;
     renderer.rect(x, y, w, 36, {0.05f, 0.055f, 0.07f, 0.96f}, 8); renderer.text(x + 14, y + 8, s, {0.95f, 0.95f, 0.95f, 1});
     if (!busy) { renderer.rect(x + tw, y + 4, bw, 28, {0.70f, 0.39f, 0.05f, 1}, 5); renderer.text(x + tw + 12, y + 8, b, {1, 1, 1, 1}); if (!captureMouse) renderer.text(x + tw + bw + 12, y + 8, "Later", {0.65f, 0.68f, 0.72f, 1}); }
@@ -147,7 +160,7 @@ void Engine::updateCard(bool clicks) {
 }
 
 int Engine::run(int argc, char** argv) {
-    std::string shot, want; int w = 1600, h = 900; float at = 4; bool vsync = true, noHud = false, wire = false; std::string keys;
+    std::string shot, want; int w = 1600, h = 900; float at = 4; bool vsync = true, windowed = false, noHud = false, wire = false; std::string keys;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i]; auto next = [&] { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--bench") return runBench(i + 1 < argc ? std::max(16, atoi(argv[i + 1])) : 128);
@@ -158,6 +171,7 @@ int Engine::run(int argc, char** argv) {
         else if (a == "--quality") quality_ = atoi(next());
         else if (a == "--keys") keys = next(); // pressed once before a --shot, e.g. --keys 4W
         else if (a == "--no-vsync") vsync = false;
+        else if (a == "--windowed") windowed = true;
         else if (a == "--no-hud") noHud = true;
         else if (a == "--wire") wire = true;
         else if (a == "--version") { printf("Facet %s\n", facetVersion().c_str()); return 0; }
@@ -171,6 +185,9 @@ int Engine::run(int argc, char** argv) {
             return a == "--help" ? 0 : 1;
         }
     }
+#ifdef FACET_GAME
+    demoList().erase(std::remove_if(demoList().begin(), demoList().end(), [](auto& d) { return std::string(d.id) != FACET_GAME; }), demoList().end());
+#endif
     std::sort(demoList().begin(), demoList().end(), [](auto& a, auto& b) { return a.order < b.order; });
     glfwSetErrorCallback([](int, const char* m) { fprintf(stderr, "GLFW: %s\n", m); });
     if (!glfwInit()) return 1;
@@ -201,6 +218,7 @@ int Engine::run(int argc, char** argv) {
     for (size_t i = 0; i < demoList().size(); i++) if (want == demoList()[i].id) start = int(i);
     load(start);
     if (noHud) showHud = false;
+    if (isGame && shot.empty()) { std::ifstream f(std::filesystem::path(root) / "display.settings"); std::string l, n; double x; while (std::getline(f, l)) { std::istringstream q(l); if (!(q >> n >> x)) continue; if (n == "fullscreen") display.fullscreen = x > 0; if (n == "vsync") display.vsync = x > 0; if (n == "quality") display.quality = std::clamp(int(x), -1, 3); if (n == "fps") display.fps = std::clamp(int(x), 30, 240); if (n == "scale") display.scale = x <= 0 ? 0 : clamp(float(x), 0.5f, 1.5f); } if (!vsync) display.vsync = 0; if (windowed) display.fullscreen = 0; applyDisplay(false); }
 
     using Clock = std::chrono::steady_clock;
     auto last = Clock::now();
@@ -235,9 +253,10 @@ int Engine::run(int argc, char** argv) {
 
         bool ui = demo_->ownsScreen(), own = ui || demo_->ownsInput();
         if (quit_ || (input.pressed(GLFW_KEY_ESCAPE) && !ui && !demo_->usesEscape())) break;
-        if (switch_ || (input.pressed(GLFW_KEY_TAB) && !ui && !demo_->usesTab())) { switch_ = false; load(index_ + (input.key(GLFW_KEY_LEFT_SHIFT) ? -1 : 1)); continue; }
+        if (switch_ || (!isGame && input.pressed(GLFW_KEY_TAB) && !ui && !demo_->usesTab())) { switch_ = false; load(index_ + (input.key(GLFW_KEY_LEFT_SHIFT) ? -1 : 1)); continue; }
         if (input.pressed(GLFW_KEY_F1) && !ui) showHud = !showHud;
-        if (input.pressed(GLFW_KEY_F2)) { quality_ = (quality_ + 1) % 4; renderer.setQuality(Quality::preset(quality_)); }
+        if (isGame) { fps_ = fps; autoScale(real); if (input.pressed(GLFW_KEY_F11)) { display.fullscreen = !display.fullscreen; applyDisplay(); } }
+        if (input.pressed(GLFW_KEY_F2) && isGame) { display.quality = (quality_ + 1) % 4; applyDisplay(); } else if (input.pressed(GLFW_KEY_F2)) { quality_ = (quality_ + 1) % 4; renderer.setQuality(Quality::preset(quality_)); }
         if (input.pressed(GLFW_KEY_F5) && !ui) renderer.reloadShaders();
         if (input.pressed(GLFW_KEY_C) && !own) touring = !touring;
 
@@ -280,7 +299,7 @@ int Engine::run(int argc, char** argv) {
     glfwTerminate();
     if (again_) { // a new build has been put in place
         auto dir = std::filesystem::absolute(root); auto exe = std::filesystem::absolute(argv[0]).filename();
-        if (!startProgram((dir / exe).string(), dir.string(), "--demo " + here)) fprintf(stderr, "Updated. Please start Facet again\n");
+        if (!startProgram((dir / exe).string(), dir.string(), isGame ? std::string() : "--demo " + here)) fprintf(stderr, "Updated. Please start Facet again\n");
     }
     return 0;
 }

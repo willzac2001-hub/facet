@@ -29,7 +29,9 @@ jobs:
           $F --help | grep wastes
           for p in projects/*.facet; do $F --sim "$p" 900; done
       - name: Package
-        run: python tools/package.py build/Release/facet.exe dist
+        run: |
+          python tools/package.py build/Release/facet.exe dist
+          python tools/package.py build/Release/garage.exe dist-garage garage
       - name: Test the update file
         shell: cmd
         env: { FACET_QUIET: "1" }
@@ -60,3 +62,14 @@ jobs:
           V=$(tr -d '\r\n' < VERSION)
           if gh release view "v$V" >/dev/null 2>&1; then echo "v$V is already out. Raise VERSION to publish."; exit 0; fi
           gh release create "v$V" dist/version.txt dist/update-facet.bat dist/facet-windows.pkg dist/facet-windows.zip --title "Facet $V" --notes-file dist/notes.md --target "$GITHUB_SHA"
+      - name: Publish the Garage game if its version is new
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: | # one page that always holds the newest build, so it never gets in the way of Facet's own releases
+          V=$(tr -d '\r\n' < games/garage/VERSION); T=garage-latest
+          if gh release download $T -p version.txt -O - 2>/dev/null | grep -qx "version $V"; then echo "Garage $V is already out."; exit 0; fi
+          gh release view $T >/dev/null 2>&1 || gh release create $T --latest=false --title "Garage" --notes "" --target "$GITHUB_SHA"
+          gh release upload $T dist-garage/garage-windows.pkg dist-garage/garage-windows.zip --clobber
+          gh release upload $T dist-garage/version.txt --clobber
+          gh release edit $T --latest=false --title "Garage $V" --notes-file dist-garage/notes.md

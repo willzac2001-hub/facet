@@ -79,6 +79,9 @@ Pick **Garage** with Tab, or run `facet --demo garage`. Click a part on the car 
   1-5 places to test, **B before/after**. 0-62, braking and laps are timed by themselves.
 - **Checks > Save as a build sheet** writes `build-sheet.txt` with parts, rough prices, hours and warnings.
 
+**Garage is also a game of its own**, with a career mode: [garage-windows.zip](https://github.com/willzac2001-hub/facet/releases/download/garage-latest/garage-windows.zip).
+Its version, notes and icon are in `games/garage`; publish a new one by raising `games/garage/VERSION`.
+
 How far to trust it: the standard cars are built from published weights, gear ratios, drag and engine figures, and the
 Compare page shows published figures next to the simulator's. Part prices, weights and gains are typical estimates. Use it
 to compare ideas, not to promise a number. The body shapes are simple likenesses. To add a part, add a line to

@@ -82,6 +82,9 @@ public:
     bool reloadShaders();
     void resize(int w, int h);
     void setQuality(const Quality& q);
+    void setScale(float s) { if (std::fabs(s - q_.renderScale) < 0.004f) return; q_.renderScale = s; if (winW_) makeTargets(); } // resolution of the 3D view, 1 = the window's
+    float scale() const { return q_.renderScale; }
+    std::string card() const; // name of the graphics card
 
     MeshRef createMesh(const MeshData& m) { return createMesh(std::vector<const MeshData*>{&m}); }
     MeshRef createMesh(const std::vector<const MeshData*>& lods); // detailed first; picked by size on screen
