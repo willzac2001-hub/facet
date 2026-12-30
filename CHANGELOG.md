@@ -1,5 +1,12 @@
 # Changes
 
+## 0.7.2
+- Garage: a long flat motorway, for top speed
+- Undo and Redo buttons, Ctrl+Z and Ctrl+Y
+- G: everyday driving, with early changes
+- Fixed: extra drag slowed every car
+- Launch: hold Space, press W, let go
+
 ## 0.7.1
 - One-click updates, from any demo
 - Fixed: the Download button was hidden

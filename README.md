@@ -72,8 +72,10 @@ Pick **Garage** with Tab, or run `facet --demo garage`. Click a part on the car 
 
 - **Pages (1-6):** Parts, Tune (wheel and tyre sizes, pressures, ride height, load, prices), Dyno, Compare, Checks, Saved.
 - **X** spreads the car out, **L** lifts it, **V** hides the body, **Backspace** takes a part off, **Enter** drives.
+- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) step through your last 100 changes.
 - **Saved > This is my car today** sets what every change is measured against. Do this first if your car is not standard.
-- **Driving:** WASD or a controller, Space handbrake, C camera, N wet road, M manual gears (E and Q), H driver aids off,
+- **Driving:** WASD or a controller, Space handbrake (hold it, press W, then let go for a quick start), C camera, N wet road, M manual gears (E and Q), H driver aids off,
+  G everyday driving (gentle pedal, changes up near 2,800 rpm, hold Shift for full power),
   1-5 places to test, **B before/after**. 0-62, braking and laps are timed by themselves.
 - **Checks > Save as a build sheet** writes `build-sheet.txt` with parts, rough prices, hours and warnings.
 

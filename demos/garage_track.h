@@ -1,17 +1,17 @@
-// Garage - the place you drive: a 4 km road loop with a motorway, a village and a hill, plus a test pad with rough lanes.
+// Garage - the place you drive: an 8 km road loop with a long flat motorway, a village and a hill, plus a test pad with rough lanes.
 // One function gives the height of the ground. The pictures and the physics both use it, so what you see is what you feel.
 #pragma once
 #include "garage_sim.h"
 
 namespace garage {
 using facet::vec3; using facet::noise; using facet::fbm;
-constexpr float World = 2304, RoadHalf = 5.2f, PadX = 130, PadZ = 40, PadR = 92, Cell = 2;
+constexpr float World = 4608, RoadHalf = 5.2f, PadX = 130, PadZ = 40, PadR = 92, Cell = 2;
 struct House { vec3 pos; float yaw, w, d, h; int kind; };
 class Track {
 public:
     struct Node { vec3 p, side; float s; }; std::vector<Node> road; std::vector<Bend> bends; std::vector<House> houses; float length = 0, villageA = 0, villageB = 0, fastA = 0, fastB = 0;
     static const Track& get() { static Track t; return t; }
-    float natural(float x, float z) const { float h = 34 * fbm({x * 0.0021f, 4, z * 0.0021f}, 4) + 3 * noise({x * 0.013f, 7, z * 0.013f}); float r = std::sqrt(x * x + z * z); return h + 120 * smoothstep(850, 1350, r) * (0.55f + 0.6f * std::fabs(noise({x * 0.003f, 12, z * 0.003f}))); }
+    float natural(float x, float z) const { float h = 34 * fbm({x * 0.0021f, 4, z * 0.0021f}, 4) + 3 * noise({x * 0.013f, 7, z * 0.013f}); float dx = std::max(0.f, std::fabs(x) - 620), dz = std::max({0.f, z - 2180, -z - 850}), r = std::sqrt(dx * dx + dz * dz); return h + 120 * smoothstep(60, 560, r) * (0.55f + 0.6f * std::fabs(noise({x * 0.003f, 12, z * 0.003f}))); }
     // where on the road is this? across: metres from the middle line, to the right of the way round
     bool find(float x, float z, float& s, float& across, float& height) const {
         int i = int((x + World / 2) / Cell), j = int((z + World / 2) / Cell); if (i < 0 || j < 0 || i >= N || j >= N) return false; int k = near_[size_t(j) * N + size_t(i)]; if (k < 0) return false; int n = int(road.size()); float best = 1e9f; bool ok = false;
@@ -39,15 +39,15 @@ public:
 private:
     static constexpr int N = int(World / Cell); std::vector<int> near_; float padY_ = 0;
     Track() {
-        const float c[][2] = {{410, -640}, {410, -430}, {410, -220}, {410, 0}, {410, 220}, {410, 430}, {385, 610}, {290, 735}, {130, 770}, {-10, 715}, {-70, 590}, {-150, 480}, {-290, 455}, {-420, 505}, {-545, 440}, {-560, 300}, {-455, 200}, {-400, 80}, {-450, -60}, {-545, -180}, {-520, -330}, {-390, -400}, {-220, -400}, {-50, -400}, {60, -415}, {105, -470}, {70, -530}, {-10, -560}, {-30, -625}, {30, -670}, {130, -660}, {210, -700}, {300, -760}, {385, -735}}; int n = int(std::size(c)); std::vector<vec3> pts;
+        const float c[][2] = {{410, -640}, {410, -430}, {410, -220}, {410, 0}, {410, 220}, {410, 430}, {410, 640}, {410, 850}, {410, 1060}, {410, 1270}, {410, 1480}, {410, 1690}, {410, 1880}, {385, 2030}, {290, 2130}, {150, 2130}, {50, 2040}, {30, 1900}, {80, 1770}, {60, 1620}, {-60, 1520}, {-190, 1440}, {-210, 1290}, {-110, 1170}, {10, 1080}, {40, 940}, {-20, 810}, {-70, 690}, {-80, 580}, {-150, 480}, {-290, 455}, {-420, 505}, {-545, 440}, {-560, 300}, {-455, 200}, {-400, 80}, {-450, -60}, {-545, -180}, {-520, -330}, {-390, -400}, {-220, -400}, {-50, -400}, {60, -415}, {105, -470}, {70, -530}, {-10, -560}, {-30, -625}, {30, -670}, {130, -660}, {210, -700}, {300, -760}, {385, -735}}; int n = int(std::size(c)); std::vector<vec3> pts;
         for (int i = 0; i < n; i++) { auto P = [&](int k) { k = (k + n) % n; return vec3(c[k][0], 0, c[k][1]); }; vec3 a = P(i - 1), b = P(i), d = P(i + 1), e = P(i + 2); for (int k = 0; k < 64; k++) { float t = float(k) / 64; pts.push_back(0.5f * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * (t * t) + (3 * b - a - 3 * d + e) * (t * t * t))); } }
         for (int pass = 0; pass < 9; pass++) { auto q = pts; size_t m = pts.size(); for (size_t i = 0; i < m; i++) q[i] = (pts[(i + m - 6) % m] + pts[i] * 2 + pts[(i + 6) % m]) * 0.25f; pts = q; }
         float L = 0; size_t m = pts.size(); std::vector<float> at(m + 1); for (size_t i = 0; i < m; i++) { at[i] = L; L += facet::length(pts[(i + 1) % m] - pts[i]); } at[m] = L; length = L; int count = int(L / 2); for (int i = 0; i < count; i++) { float s = L * float(i) / float(count); size_t k = size_t(std::upper_bound(at.begin(), at.end(), s) - at.begin()) - 1; float t = (s - at[k]) / std::max(1e-5f, at[k + 1] - at[k]); Node o; o.p = facet::mix(pts[k], pts[(k + 1) % m], t); o.s = s; road.push_back(o); }
-        for (auto& r : road) r.p.y = natural(r.p.x, r.p.z); size_t q = road.size(); for (int pass = 0; pass < 60; pass++) { std::vector<float> y(q); for (size_t i = 0; i < q; i++) y[i] = (road[(i + q - 5) % q].p.y + road[i].p.y + road[(i + 5) % q].p.y) / 3; for (size_t i = 0; i < q; i++) road[i].p.y = y[i]; } for (auto& r : road) if (r.p.y < 1) r.p.y += 0;
+        for (auto& r : road) r.p.y = natural(r.p.x, r.p.z); size_t q = road.size(); for (int pass = 0; pass < 60; pass++) { std::vector<float> y(q); for (size_t i = 0; i < q; i++) y[i] = (road[(i + q - 5) % q].p.y + road[i].p.y + road[(i + 5) % q].p.y) / 3; for (size_t i = 0; i < q; i++) road[i].p.y = y[i]; } { float flat = natural(410, PadZ); for (auto& r : road) if (r.p.x > 330) r.p.y = mix(r.p.y, flat, smoothstep(2010, 1780, r.p.z) * smoothstep(-790, -600, r.p.z) * smoothstep(340, 400, r.p.x)); } // the motorway is level
         for (size_t i = 0; i < q; i++) { vec3 d = road[(i + 1) % q].p - road[(i + q - 1) % q].p; d.y = 0; d = facet::normalize(d); road[i].side = vec3(-d.z, 0, d.x); } // to the right when going forward
         for (size_t i = 0; i < q; i++) { vec3 a = road[(i + q - 4) % q].p, b = road[i].p, d = road[(i + 4) % q].p; a.y = b.y = d.y = 0; vec3 u = b - a, v = d - b; float cr = u.x * v.z - u.z * v.x, la = facet::length(u), lb = facet::length(v); bends.push_back({L / float(q), std::asin(clamp(cr / (la * lb), -1, 1)) / ((la + lb) / 2)}); }
         near_.assign(size_t(N) * N, -1); std::vector<float> best(size_t(N) * N, 1e9f); int R = int(46 / Cell); for (size_t k = 0; k < q; k++) { int ci = int((road[k].p.x + World / 2) / Cell), cj = int((road[k].p.z + World / 2) / Cell); for (int j = std::max(0, cj - R); j <= std::min(N - 1, cj + R); j++) for (int i = std::max(0, ci - R); i <= std::min(N - 1, ci + R); i++) { float dx = (float(i) + 0.5f) * Cell - World / 2 - road[k].p.x, dz = (float(j) + 0.5f) * Cell - World / 2 - road[k].p.z, d = dx * dx + dz * dz; if (d < 46 * 46 && d < best[size_t(j) * N + size_t(i)]) { best[size_t(j) * N + size_t(i)] = d; near_[size_t(j) * N + size_t(i)] = int(k); } } }
-        auto nearest = [&](float x, float z) { const Node* k = &road[0]; for (auto& r : road) if (facet::length(r.p.x - x, r.p.z - z) < facet::length(k->p.x - x, k->p.z - z)) k = &r; return *k; }; padY_ = nearest(410, PadZ).p.y; villageA = nearest(-390, -400).s; villageB = nearest(-50, -400).s; fastA = nearest(410, -600).s; fastB = nearest(410, 420).s;
+        auto nearest = [&](float x, float z) { const Node* k = &road[0]; for (auto& r : road) if (facet::length(r.p.x - x, r.p.z - z) < facet::length(k->p.x - x, k->p.z - z)) k = &r; return *k; }; padY_ = nearest(410, PadZ).p.y; villageA = nearest(-390, -400).s; villageB = nearest(-50, -400).s; fastA = nearest(410, -600).s; fastB = nearest(410, 1860).s;
         facet::Rng g(9); for (int i = 0; i < 26; i++) { float s = villageA + 14 + float(i / 2) * 24 + g.range(-2, 2), a = (i & 1 ? 1.f : -1.f) * g.range(15, 19); vec3 d, p = point(s, a, &d); houses.push_back({p, std::atan2(d.x, d.z), g.range(8, 13), g.range(7, 9), g.range(4.6f, 5.8f), int(g.next() % 4)}); }
     }
 };
