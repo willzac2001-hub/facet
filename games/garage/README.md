@@ -26,12 +26,27 @@ on the Design page and drive with what's left. Lighter cases are easier to carry
 **Charge:** electric builds run down as you drive, get weaker when low or cold, and recharge overnight or at the post in the
 village. Real joined-together packs can burn: buy built ones with a battery manager and never charge them on your way out.
 
+**Crash lab:** Test, then Crash. Six tests from a solid wall to a car in your door, at any speed. The car is a cage of 735
+weighted points joined by beams that bend and stay bent, so your frame, engine and battery change the result. Drag through the
+crash moment by moment, and switch the belt, tensioner and airbags on and off. It never damages your car.
+
+**Wind tunnel:** Test, then Air. The air is split into up to 600,000 boxes and pushed past the car over a moving road. Move the
+smoke wand, colour the body by pressure, and use the drag it finds in the simulator. Real cars are matched to their published
+drag; treat your own shapes as within about 20%.
+
+**Damage and wear:** hit something on the road and the body really bends, parts break, a bent wheel pulls to one side and a
+split radiator overheats the engine. Tyres, brakes, clutch and engine wear by the work they do. Settings turns damage off, or
+wear off, real or 25 times faster. In career you pay to straighten the body.
+
+Crash results are for comparing ideas. They do not show that a real car is safe.
+
 ## Keys
 
-- Workshop: 1-5 pages, Tab for Work, arrows choose a part, X spread the car out, L lift, V body, Ctrl+Z and Ctrl+Y undo and
+- Workshop: grab a part and pull it to take it off, or pull it back on. 1 build, 2 tune, 3 test, 4 saved, Tab for Work in
+  career, arrows choose a part, X spread the car out, L lift, V body, Ctrl+Z and Ctrl+Y undo and
   redo, Enter drive, Esc menu. Right mouse drag turns the view, the wheel zooms.
 - Driving: WASD or a controller, Space handbrake, B before and after, C camera, G everyday driving, M manual gears (E and Q),
-  N wet road, H driver aids, 1-5 places, Esc back. Electric: T outside temperature, F run the battery down ten times faster, K charge at
+  N rain, O day, sunset or night, L headlights, H driver aids, Tab shows every key, 1-5 places, Esc back. Electric: T outside temperature, F run the battery down ten times faster, K charge at
   the post.
 - F2 graphics, F11 full screen, F12 screenshot.
 

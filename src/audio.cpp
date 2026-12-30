@@ -26,6 +26,8 @@ int Audio::play(const Sound& s, float vol, float pitch, float pan, bool loop, Ch
 }
 void Audio::set(int h, float vol, float pitch, float pan) { std::lock_guard l(m_); for (auto& v : voices_) if (v.id == h && !v.ending) { v.vol = vol; v.pitch = pitch; v.pan = pan; } }
 void Audio::stop(int h) { std::lock_guard l(m_); for (auto& v : voices_) if (v.id == h) { v.vol = 0; v.ending = true; } }
+int Audio::live(std::function<void(float*, int)> f, Channel ch) { std::lock_guard l(m_); lives_.push_back({next_, int(ch), std::move(f)}); return next_++; }
+void Audio::unlive(int h) { std::lock_guard l(m_); std::erase_if(lives_, [h](auto& v) { return v.id == h; }); }
 void Audio::stopAll() { std::lock_guard l(m_); voices_.clear(); }
 void Audio::mix(float* out, int n) {
     std::fill(out, out + n * 2, 0.f);
@@ -41,6 +43,7 @@ void Audio::mix(float* out, int n) {
             v.at += v.cp;
         }
     }
+    for (auto& v : lives_) { scratch_.assign(size_t(n), 0.f); v.fill(scratch_.data(), n); const float level = group_[v.group]; for (int i = 0; i < n; i++) { out[i * 2] += scratch_[size_t(i)] * level; out[i * 2 + 1] += scratch_[size_t(i)] * level; } }
     voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](auto& v) { return (!v.loop && v.at >= double(v.s->size())) || (v.ending && v.cv < 0.001f); }), voices_.end());
     for (int i = 0; i < n * 2; i++) out[i] = std::tanh(out[i] * master); // gentle limit instead of harsh clipping
 }

@@ -47,9 +47,10 @@ static bool readFile(const std::string& p, std::string& out) {
     return true;
 }
 bool Renderer::build(const char* name, const char* file, const char* defines, bool full, bool gs) {
-    std::string common, src, shadow;
-    if (!readFile(dir_ + "/common.glsl", common) || !readFile(dir_ + "/" + file, src) || !readFile(dir_ + "/shadow.glsl", shadow)) { error = "Cannot read shaders in " + dir_; return false; }
+    std::string common, src, shadow, bend;
+    if (!readFile(dir_ + "/common.glsl", common) || !readFile(dir_ + "/" + file, src) || !readFile(dir_ + "/shadow.glsl", shadow) || !readFile(dir_ + "/bend.glsl", bend)) { error = "Cannot read shaders in " + dir_; return false; }
     if (size_t p = src.find("#include shadow"); p != std::string::npos) src.replace(p, 15, shadow);
+    for (size_t p; (p = src.find("#include bend")) != std::string::npos;) src.replace(p, 13, bend);
     unsigned id = glCreateProgram();
     bool ok = true;
     auto stage = [&](GLenum type, std::string def) {
@@ -152,7 +153,7 @@ bool Renderer::init(const std::string& dir) {
     glBindVertexArray(lightVao_); glBindBuffer(GL_ARRAY_BUFFER, sphere_->vbo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sphere_->ibo);
     glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, 0, sizeof(Vertex), nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, lightVbo_);
-    for (int i = 0; i < 2; i++) { glEnableVertexAttribArray(4 + i); glVertexAttribPointer(4 + i, 4, GL_FLOAT, 0, 32, (void*)(size_t(i) * 16)); glVertexAttribDivisor(4 + i, 1); }
+    for (int i = 0; i < 3; i++) { glEnableVertexAttribArray(4 + i); glVertexAttribPointer(4 + i, 4, GL_FLOAT, 0, 48, (void*)(size_t(i) * 16)); glVertexAttribDivisor(4 + i, 1); }
     glBindVertexArray(0);
     setQuality(q_);
     return reloadShaders();
@@ -254,8 +255,16 @@ MeshRef Renderer::createMesh(const std::vector<const MeshData*>& lods) {
 }
 
 // ===== queueing ==============================================================
-void Renderer::draw(const MeshRef& m, const Instance* inst, size_t n, bool sh) { if (m && n) items_.push_back({m.get(), inst, 0, n, sh}); }
-void Renderer::draw(const MeshRef& m, const Instance& i, bool sh) { if (m) { items_.push_back({m.get(), nullptr, singles_.size(), 1, sh}); singles_.push_back(i); } }
+void Renderer::draw(const MeshRef& m, const Instance* inst, size_t n, bool sh) { if (m && n) items_.push_back({m.get(), inst, 0, n, sh, bending}); }
+void Renderer::draw(const MeshRef& m, const Instance& i, bool sh) { if (m) { items_.push_back({m.get(), nullptr, singles_.size(), 1, sh, bending}); singles_.push_back(i); } }
+void Renderer::bendData(int x, int y, int z, const float* d) {
+    if (!bendTex_) { glGenTextures(1, &bendTex_); glBindTexture(GL_TEXTURE_3D, bendTex_); for (GLenum k : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_3D, k, GL_LINEAR); for (GLenum k : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R}) glTexParameteri(GL_TEXTURE_3D, k, GL_CLAMP_TO_EDGE); }
+    glBindTexture(GL_TEXTURE_3D, bendTex_); if (bendN_[0] != x || bendN_[1] != y || bendN_[2] != z) { glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, x, y, z, 0, GL_RGBA, GL_FLOAT, d); bendN_[0] = x; bendN_[1] = y; bendN_[2] = z; } else glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, x, y, z, GL_RGBA, GL_FLOAT, d);
+}
+void Renderer::bendFrame(vec3 o, vec3 X, vec3 Y, vec3 Z, vec3 lo, vec3 hi) { bendAxis_[0] = {X, -dot(X, o)}; bendAxis_[1] = {Y, -dot(Y, o)}; bendAxis_[2] = {Z, -dot(Z, o)}; bendLo_ = lo; bendHi_ = hi; }
+void Renderer::bindBend() { // for the shader in use
+    glUniform1i(cur_->at("uBend"), 0); if (!bendTex_) { const float none[4] = {}; bendData(1, 1, 1, none); } bind(9, "tBend", bendTex_, GL_TEXTURE_3D); glActiveTexture(GL_TEXTURE0); const char* n[] = {"uCarX", "uCarY", "uCarZ"}; for (int i = 0; i < 3; i++) glUniform4f(cur_->at(n[i]), bendAxis_[i].x, bendAxis_[i].y, bendAxis_[i].z, bendAxis_[i].w); glUniform3f(cur_->at("uBendLo"), bendLo_.x, bendLo_.y, bendLo_.z); glUniform3f(cur_->at("uBendHi"), bendHi_.x, bendHi_.y, bendHi_.z);
+}
 void Renderer::glowQuad(const vec3 (&p)[4], const vec3 (&c)[4], const vec2 (&uv)[4]) {
     for (int i : {0, 1, 2, 0, 2, 3}) glow_.insert(glow_.end(), {p[i].x, p[i].y, p[i].z, uv[i].x, uv[i].y, c[i].x, c[i].y, c[i].z});
 }
@@ -345,7 +354,7 @@ void Renderer::cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelS
             for (size_t b = 0; b < blocks; b++) { auto& o = out[(b * nl + l) * 2 + fading]; stream_.insert(stream_.end(), o.begin(), o.end()); }
             size_t n = stream_.size() - first;
             if (!n) continue;
-            sorted.push_back({dist + l * 1e-3f, {&m, l, first, n, fading > 0}});
+            sorted.push_back({dist + l * 1e-3f, {&m, l, first, n, fading > 0, it.bend}});
             (shadow ? stats.shadowTriangles : stats.triangles) += n * m.lods[l].count / 3;
             if (!shadow) stats.instances += n;
         }
@@ -355,9 +364,10 @@ void Renderer::cull(View& v, const mat4& vp, bool shadow, vec3 eye, float pixelS
     for (auto& s : sorted) v.batches.push_back(s.second);
 }
 void Renderer::drawView(const View& v, bool fading) {
-    glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, instVbo_); int bend = 0; bindBend();
     for (auto& b : v.batches) {
         if (b.fading != fading) continue;
+        if (b.bend != bend) { bend = b.bend; glUniform1i(cur_->at("uBend"), bend); }
         glBindVertexArray(b.mesh->vao);
         size_t o = b.first * sizeof(Instance);
         for (int i = 0; i < 3; i++) glVertexAttribPointer(4 + i, 4, GL_FLOAT, GL_FALSE, sizeof(Instance), (void*)(o + size_t(i) * 16));
@@ -564,12 +574,12 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
         mark("point lights");
         Frustum fr = Frustum::from(fb.vp);
         std::vector<float> d;
-        for (auto& l : lights_) if (fr.sphere(l.pos, l.radius)) d.insert(d.end(), {l.pos.x, l.pos.y, l.pos.z, l.radius, l.color.x, l.color.y, l.color.z, l.glow});
+        for (auto& l : lights_) if (fr.sphere(l.pos, l.radius)) d.insert(d.end(), {l.pos.x, l.pos.y, l.pos.z, l.radius, l.color.x, l.color.y, l.color.z, l.glow, l.dir.x, l.dir.y, l.dir.z, l.beam});
         glBindBuffer(GL_ARRAY_BUFFER, lightVbo_); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(d.size() * 4), d.data(), GL_STREAM_DRAW);
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); glEnable(GL_DEPTH_CLAMP); // back faces, so it works from inside too
         use("light"); bind(0, "tDepth", depthTex_); bind(1, "tA", gbuf_.tex[0]); bind(2, "tB", gbuf_.tex[1]);
         glBindVertexArray(lightVao_);
-        glDrawElementsInstanced(GL_TRIANGLES, int(sphere_->lods[0].count), sphere_->indexType, nullptr, int(d.size() / 8));
+        glDrawElementsInstanced(GL_TRIANGLES, int(sphere_->lods[0].count), sphere_->indexType, nullptr, int(d.size() / 12));
         glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_CLAMP);
     }
     mark("fog");
@@ -587,7 +597,7 @@ void Renderer::render(const Camera& cam, const Environment& env, float time) {
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_SRC_ALPHA); glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
         use("glass"); bind(0, "tDepth", depthTex_); bind(1, "tSky", skyTex_); bind(5, "tShadow", shadowTex_, GL_TEXTURE_2D_ARRAY);
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(glassInst_.size() * sizeof(Instance)), glassInst_.data(), GL_STREAM_DRAW);
-        View v; for (size_t i = 0; i < glass_.size(); i++) v.batches.push_back({glass_[i].mesh, 0, i, 1});
+        View v; for (size_t i = 0; i < glass_.size(); i++) v.batches.push_back({glass_[i].mesh, 0, i, 1, false, glass_[i].bend});
         drawView(v, false);
         glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
     }

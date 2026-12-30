@@ -74,7 +74,7 @@ struct Mesh {
 };
 using MeshRef = std::shared_ptr<Mesh>;
 
-struct PointLight { vec3 pos; float radius = 10; vec3 color{1, 1, 1}; float glow = 0; }; // glow: visible halo in the air
+struct PointLight { vec3 pos; float radius = 10; vec3 color{1, 1, 1}; float glow = 0; vec3 dir; float beam = 0; }; // glow: visible halo in the air. beam: 0 all round, 1 dipped headlight, 2 main beam, 3 street lamp, all pointing along dir
 
 struct RenderStats {
     size_t triangles = 0, shadowTriangles = 0, drawCalls = 0, instances = 0, instancesTotal = 0;
@@ -99,7 +99,11 @@ public:
     // The instance array must stay alive until render() returns.
     void draw(const MeshRef& m, const Instance* inst, size_t count, bool shadows = true);
     void draw(const MeshRef& m, const Instance& inst = {}, bool shadows = true);
-    void glass(const MeshRef& m, const Instance& i) { if (m) { glass_.push_back({m.get(), nullptr, 0, 1, false}); glassInst_.push_back(i); } } // see-through and reflecting; colour alpha is how much of it is there
+    void glass(const MeshRef& m, const Instance& i) { if (m) { glass_.push_back({m.get(), nullptr, 0, 1, false, bending == 1 ? 1 : 0}); glassInst_.push_back(i); } } // see-through and reflecting; colour alpha is how much of it is there
+    // Bending: whatever is drawn while `bending` is 1 is bent by this box of numbers. At 2 it is coloured by the fourth number instead.
+    int bending = 0;
+    void bendData(int nx, int ny, int nz, const float* rgba); // xyz how far each spot moves, in the car's own directions; w how badly it is folded
+    void bendFrame(vec3 o, vec3 X, vec3 Y, vec3 Z, vec3 lo, vec3 hi); // where the car is, and which part of it the box covers
     void light(const PointLight& l) { lights_.push_back(l); }
 
     // Glowing, see-through light added on top of the 3D scene. Colours can go well above 1.
@@ -134,8 +138,8 @@ public:
 private:
     struct Program { unsigned id = 0; std::map<std::string, int> loc; int at(const char* n); };
     struct Target { unsigned fbo = 0; int w = 0, h = 0; std::vector<unsigned> tex; };
-    struct Item { const Mesh* mesh; const Instance* inst; size_t single, count; bool shadows; };
-    struct Batch { const Mesh* mesh; int lod; size_t first, count; bool fading = false; };
+    struct Item { const Mesh* mesh; const Instance* inst; size_t single, count; bool shadows; int bend = 0; };
+    struct Batch { const Mesh* mesh; int lod; size_t first, count; bool fading = false; int bend = 0; };
     struct View { std::vector<Batch> batches; };
 
     bool build(const char* name, const char* file, const char* defines, bool fullscreen, bool gs = false);
@@ -169,6 +173,7 @@ private:
     std::vector<PointLight> lights_;
     std::vector<float> text_, glow_;
     std::string skyKey_, nextKey_; unsigned nextSky_ = 0; int bakeRow_ = -1, nextW_ = 0;
+    unsigned bendTex_ = 0; int bendN_[3] = {}; vec4 bendAxis_[3]; vec3 bendLo_, bendHi_; void bindBend();
     vec4 sh_[9];
     mat4 shadowVP_[4];
     float shadowTexel_[4] = {};

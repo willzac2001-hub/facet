@@ -10,6 +10,7 @@ layout(location = 6) in vec4 iR2;
 layout(location = 7) in vec4 iTint;
 layout(location = 8) in float iPhase;
 uniform mat4 uPassVP;
+#include bend
 #ifdef FADE
 flat out float vFade;
 #endif
@@ -18,7 +19,7 @@ flat out float vFade;
 #else
 #define OUT(x) v##x
 #endif
-out vec3 OUT(World); out vec3 OUT(Local); out vec3 OUT(Normal); out vec4 OUT(Color); out vec4 OUT(Mat);
+out vec4 OUT(Bend); out vec3 OUT(World); out vec3 OUT(Local); out vec3 OUT(Normal); out vec4 OUT(Color); out vec4 OUT(Mat);
 void main() {
     vec4 l = vec4(aPos, 1);
     vec3 w = vec3(dot(iR0, l), dot(iR1, l), dot(iR2, l));
@@ -26,14 +27,14 @@ void main() {
         float t = uCam.w * 1.6 + fract(iPhase) * 6.28 + dot(w.xz, vec2(0.11, 0.07));
         w.xz += (vec2(sin(t), cos(t * 0.8)) * 0.6 + sin(t * 2.7) * 0.2) * aColor.a * 0.55;
     }
+    vec3 n = vec3(dot(iR0.xyz, aNormal.xyz), dot(iR1.xyz, aNormal.xyz), dot(iR2.xyz, aNormal.xyz)); OUT(Bend) = vec4(0); if (uBend > 0) bend(w, n, OUT(Bend));
     gl_Position = uPassVP * vec4(w, 1);
 #ifdef FADE
     vFade = floor(iPhase);
 #endif
 #ifndef DEPTH_ONLY
-    vec3 n = aNormal.xyz;
     OUT(World) = w; OUT(Local) = aPos;
-    OUT(Normal) = vec3(dot(iR0.xyz, n), dot(iR1.xyz, n), dot(iR2.xyz, n));
+    OUT(Normal) = n;
     OUT(Color) = vec4(aColor.rgb * iTint.rgb, iTint.a);
     OUT(Mat) = aMat;
 #endif
@@ -41,12 +42,12 @@ void main() {
 #endif
 #ifdef GS
 layout(triangles) in; layout(triangle_strip, max_vertices = 3) out;
-in vec3 gWorld[]; in vec3 gLocal[]; in vec3 gNormal[]; in vec4 gColor[]; in vec4 gMat[];
-out vec3 vWorld; out vec3 vLocal; out vec3 vNormal; out vec4 vColor; out vec4 vMat; noperspective out vec3 vBary;
+in vec3 gWorld[]; in vec3 gLocal[]; in vec3 gNormal[]; in vec4 gColor[]; in vec4 gMat[]; in vec4 gBend[];
+out vec4 vBend; out vec3 vWorld; out vec3 vLocal; out vec3 vNormal; out vec4 vColor; out vec4 vMat; noperspective out vec3 vBary;
 void main() {
     for (int i = 0; i < 3; i++) {
         gl_Position = gl_in[i].gl_Position;
-        vWorld = gWorld[i]; vLocal = gLocal[i]; vNormal = gNormal[i]; vColor = gColor[i]; vMat = gMat[i];
+        vWorld = gWorld[i]; vLocal = gLocal[i]; vNormal = gNormal[i]; vColor = gColor[i]; vMat = gMat[i]; vBend = gBend[i];
         vBary = vec3(i == 0, i == 1, i == 2);
         EmitVertex();
     }
@@ -56,7 +57,8 @@ void main() {
 #ifdef DEPTH_ONLY
 void main() {}
 #else
-in vec3 vWorld; in vec3 vLocal; in vec3 vNormal; in vec4 vColor; in vec4 vMat;
+in vec3 vWorld; in vec3 vLocal; in vec3 vNormal; in vec4 vColor; in vec4 vMat; in vec4 vBend;
+#include bend
 #ifdef FADE
 flat in float vFade;
 #endif
@@ -84,6 +86,11 @@ void main() {
         float near = smoothstep(14.0, 2.0, dist); if (near > 0.0) albedo *= 1.0 + (vnoise(vLocal * 95.0) - 0.5) * 0.9 * near * min(vMat.a * 2.5, 1.0); // grit you can see up close
         rough = clamp(rough + (b - 0.5) * 0.25 * vMat.a, 0.05, 1.0);
     }
+    float metal = vMat.g;
+    if (uBend == 1 && vBend.w > 0.03) { // creases too fine for the model, and paint cracked off along them
+        float k = vBend.w; vec3 p = vBend.xyz * 11.0; const float e = 0.12; float h = fold(p) + 0.5 * fold(p * 2.3); vec3 g = vec3(fold(p + vec3(e, 0, 0)) + 0.5 * fold((p + vec3(e, 0, 0)) * 2.3), fold(p + vec3(0, e, 0)) + 0.5 * fold((p + vec3(0, e, 0)) * 2.3), fold(p + vec3(0, 0, e)) + 0.5 * fold((p + vec3(0, 0, e)) * 2.3)) - h;
+        g = (uCarX.xyz * g.x + uCarY.xyz * g.y + uCarZ.xyz * g.z) / e; n = normalize(n - (g - n * dot(g, n)) * 0.20 * smoothstep(0.03, 0.8, k)); float bare = smoothstep(1.32, 1.46, h) * smoothstep(0.35, 0.8, k); albedo = mix(albedo, vec3(0.17, 0.165, 0.16), bare); rough = mix(rough, 0.6, bare); metal = bare > 0.5 ? 0.45 : metal; }
+    if (uBend == 2) { vec3 c = vBend.xyz + vec3(dot(uCarX.xyz, n), dot(uCarY.xyz, n), dot(uCarZ.xyz, n)) * 0.09; float cp = bendAt(c).w; albedo = cp > 0.0 ? mix(vec3(0.10, 0.42, 0.16), cp < 0.5 ? vec3(0.75, 0.62, 0.05) : vec3(0.75, 0.08, 0.03), cp < 0.5 ? cp * 2.0 : clamp(cp * 2.0 - 1.0, 0.0, 1.0)) : mix(vec3(0.10, 0.42, 0.16), vec3(0.03, 0.10, 0.62), clamp(-cp * 1.3, 0.0, 1.0)); if (cp > 0.0 && cp < 0.5) albedo = mix(vec3(0.10, 0.42, 0.16), vec3(0.75, 0.62, 0.05), cp * 2.0); else if (cp >= 0.5) albedo = mix(vec3(0.75, 0.62, 0.05), vec3(0.75, 0.08, 0.03), clamp(cp * 2.0 - 1.0, 0.0, 1.0)); rough = 0.55; metal = 0.0; }
     if (uClip.z > 0.0 && n.y > 0.8) { // rain: puddles collect in noise shaped dips on flat ground
         float p = smoothstep(0.62 - uClip.z * 0.4, 0.72 - uClip.z * 0.4, vfbm(vWorld * vec3(0.16, 0.0, 0.16), 4));
         rough = mix(mix(rough, 0.32, uClip.z), 0.04, p);
@@ -105,7 +112,7 @@ void main() {
     float line = (1.0 - min(bs.x, min(bs.y, bs.z))) * clamp(0.7 / max(bw.x, max(bw.y, bw.z)) * 0.25, 0.0, 1.0);
     albedo = mix(albedo, vec3(0.02, 0.05, 0.08), line); rough = mix(rough, 0.9, line);
 #endif
-    oA = vec4(albedo, em > 0.004 ? 0.51 + 0.49 * em : vMat.g * 0.49);
+    oA = vec4(albedo, em > 0.004 ? 0.51 + 0.49 * em : metal * 0.49);
     oB = vec4(packNormal(n), rough);
 }
 #endif

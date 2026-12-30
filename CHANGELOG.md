@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.0
+- Engine: bodies that bend, spot lights
+- Engine: sounds worked out as they play
+- Garage: crash lab and wind tunnel
+- Garage: damage, night, tidier workshop
+
 ## 0.7.5
 - Garage: bikes and lift-out batteries
 - Garage: batteries drain and recharge

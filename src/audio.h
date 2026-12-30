@@ -23,6 +23,9 @@ public:
     void set(int handle, float volume, float pitch, float pan = 0); // glides, so it never clicks
     void stop(int handle);
     void stopAll();
+    // A sound worked out as it plays: fill(samples, count) is called on the sound thread. It must stay alive until unlive().
+    int live(std::function<void(float*, int)> fill, Channel channel = Channel::World);
+    void unlive(int handle); // after this returns, fill is never called again
     void volume(float v) { master_ = v; }
     float volume() const { return master_; }
     void channelVolume(Channel c, float v) { group_[int(c)] = v; } // each kind of sound has its own level
@@ -33,6 +36,7 @@ private:
     Audio();
     struct Voice { const Sound* s = nullptr; double at = 0; float vol = 0, pitch = 1, pan = 0, cv = 0, cp = 1, cn = 0; bool loop = false, ending = false; int id = 0, group = 0; };
     std::vector<Voice> voices_;
+    struct Live { int id; int group; std::function<void(float*, int)> fill; }; std::vector<Live> lives_; std::vector<float> scratch_;
     std::mutex m_;
     std::atomic<float> master_{0.7f}, group_[int(Channel::Count)];
     std::atomic<bool> quit_{false};

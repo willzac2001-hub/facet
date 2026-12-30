@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0
+- Crash lab: real crumpling, slow motion
+- Wind tunnel: real airflow, smoke, drag
+- Damage, wear, night driving, headlights
+- New sound, and a tidier workshop
+
 ## 0.3.0
 - Build bikes from scratch, and ride them
 - Batteries you can lift out and carry
